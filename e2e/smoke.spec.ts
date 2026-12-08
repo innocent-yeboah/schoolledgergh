@@ -97,3 +97,44 @@ test("responses send security headers", async ({ request }) => {
   expect(response.headers()["x-content-type-options"]).toBe("nosniff");
   expect(response.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
 });
+
+test("pages are noindex and robots.txt still allows the crawl", async ({ page, request }) => {
+  const login = await request.get("/login");
+  expect(login.ok()).toBe(true);
+  expect(login.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(login.headers()["x-frame-options"]).toBe("DENY");
+  expect(await login.text()).toContain('name="robots" content="noindex, nofollow"');
+
+  const reset = await request.get("/reset-password");
+  expect(reset.ok()).toBe(true);
+  expect(reset.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(await reset.text()).toContain('name="robots" content="noindex, nofollow"');
+
+  const offline = await request.get("/offline.html");
+  expect(offline.ok()).toBe(true);
+  expect(offline.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(await offline.text()).toContain('name="robots" content="noindex, nofollow"');
+
+  await page.goto("/login");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+
+  const robots = await request.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  expect(robots.headers()["content-type"] ?? "").toContain("text/plain");
+  expect(robots.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  const body = (await robots.text()).toLowerCase();
+  expect(body).toContain("user-agent: *");
+  expect(body).toContain("allow: /");
+  expect(body).not.toMatch(/disallow:\s*\//);
+
+  const root = await request.get("/", { maxRedirects: 0 });
+  expect(root.status()).toBe(307);
+  expect(root.headers()["location"] ?? "").toContain("/login");
+  expect(root.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(root.headers()["x-frame-options"]).toBe("DENY");
+
+  const missing = await request.get("/this-page-is-not-real");
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(await missing.text()).toContain("noindex");
+});
