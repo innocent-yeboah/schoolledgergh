@@ -2,6 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import { xRobotsTag } from "@/lib/seo/indexing";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -10,6 +11,9 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
 
   return (
     <html lang="en">
+      <head>
+        <meta name="robots" content={xRobotsTag} />
+      </head>
       <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "#F2F7F4", color: "#0C1810", fontFamily: "Outfit, system-ui, sans-serif" }}>
         <main style={{ maxWidth: "28rem", padding: "1.5rem", textAlign: "center" }}>
           <p style={{ margin: 0, fontSize: "0.75rem", letterSpacing: "0.08em", textTransform: "uppercase", color: "#07421F" }}>SchoolLedger GH</p>

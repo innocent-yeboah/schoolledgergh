@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Outfit, Playfair_Display } from "next/font/google";
 import { readAppEnv } from "@/lib/env/app";
+import { pageRobots } from "@/lib/seo/indexing";
 import "./globals.css";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
   title: "SchoolLedger GH",
   description: "School fee management for Ghanaian schools.",
   applicationName: "SchoolLedger GH",
+  robots: pageRobots,
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "SchoolLedger", statusBarStyle: "black-translucent" },
   icons: {

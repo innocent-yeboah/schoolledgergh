@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { indexingHeaders } from "./src/lib/seo/indexing";
 import { securityHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
@@ -7,7 +8,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: securityHeaders(),
+        headers: [...securityHeaders(), ...indexingHeaders()],
       },
       {
         source: "/sw.js",
