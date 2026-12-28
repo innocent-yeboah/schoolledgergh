@@ -4,10 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { assertAcademicPeriod } from "@/lib/academic";
 import { passwordUpdatedFromSearch } from "@/lib/auth/password-reset";
-import { readLastLedgerCache, writeLedgerCache } from "@/lib/data/cache";
+import { clearOfflineLedgerStorage, prepareLedgerCacheForUser, readLastLedgerCache, writeLedgerCache } from "@/lib/data/cache";
 import { LiveLedger } from "@/lib/data/live";
 import { DemoLedger } from "@/lib/demo/store";
-import { buildStudentViews } from "@/lib/domain";
+import { buildStudentViews, onActiveRoll, termScope } from "@/lib/domain";
 import { RouteStatus } from "@/components/route-status";
 import { errorMessage, isNetworkError } from "@/lib/format";
 import { readAppMode, writeAppMode } from "@/lib/mode";
@@ -35,7 +35,10 @@ type LedgerContextValue = {
   saveSchool: (patch: Partial<SchoolProfile>) => Promise<void>;
   addStudent: (input: NewStudentInput) => Promise<void>;
   removeStudent: (id: string) => Promise<void>;
+  archiveStudent: (id: string) => Promise<void>;
+  restoreStudent: (id: string) => Promise<void>;
   recordPayment: (input: NewPaymentInput) => Promise<PaymentRecord>;
+  voidPayment: (paymentId: string, reason: string) => Promise<void>;
   markFeeding: (studentId: string, date: string) => Promise<void>;
   markAllFeeding: (date: string) => Promise<void>;
   logMessage: (input: NewMessageInput) => Promise<void>;
@@ -101,8 +104,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     const appMode = readAppMode();
-    const session = await liveSession();
-    if (appMode === "demo-school" && !session) {
+    const auth = await liveAuth();
+    if (appMode === "demo-school" && auth.state !== "signed-in") {
       const demo = demoRef.current ?? new DemoLedger();
       demoRef.current = demo;
       setMode("demo");
@@ -113,11 +116,31 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setMode("live");
+    if (auth.state === "signed-out") {
+      clearOfflineLedgerStorage();
+      setSnapshot(emptySnapshot);
+      setUsingCache(false);
+      setLoadError("Sign in required.");
+      setReady(true);
+      router.push("/login");
+      router.refresh();
+      return;
+    }
+    if (auth.state === "signed-in") prepareLedgerCacheForUser(auth.userId);
     const live = liveRef.current ?? new LiveLedger();
     liveRef.current = live;
     try {
       await applyLive(live);
     } catch (error) {
+      if (isSignInRequired(error)) {
+        clearOfflineLedgerStorage();
+        setSnapshot(emptySnapshot);
+        setUsingCache(false);
+        setLoadError("Sign in required.");
+        router.push("/login");
+        router.refresh();
+        return;
+      }
       const cached = readLastLedgerCache();
       if (cached && (isNetworkError(error) || (typeof navigator !== "undefined" && !navigator.onLine))) {
         setSnapshot(cached.snapshot);
@@ -131,13 +154,26 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setReady(true);
     }
-  }, [applyLive, notify]);
+  }, [applyLive, notify, router]);
 
   useEffect(() => {
     // Load the ledger once the refresh callback is ready. State updates live inside refresh.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!publicSupabaseConfig()) return;
+    const supabase = createClient();
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        clearOfflineLedgerStorage();
+        return;
+      }
+      if (session?.user) prepareLedgerCacheForUser(session.user.id);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   function assertWritable() {
     if (mode === "live" && typeof navigator !== "undefined" && !navigator.onLine) {
@@ -164,7 +200,9 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   }
 
   const value = useMemo<LedgerContextValue>(() => {
-    const students = buildStudentViews(snapshot.students, snapshot.payments);
+    const students = snapshot.school
+      ? buildStudentViews(snapshot.students, snapshot.payments, termScope(snapshot.school))
+      : buildStudentViews(snapshot.students, snapshot.payments, { term: "", academicYear: "" });
     return {
       ready,
       mode,
@@ -236,11 +274,43 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         try {
           if (mode === "demo") {
             demoRef.current?.removeStudent(id);
-            await afterDemo("Student removed. Their payment history is kept.");
+            await afterDemo("Student removed.");
             return;
           }
           await liveRef.current?.removeStudent(snapshot.school, id);
-          await afterLive("Student removed. Their payment history is kept.");
+          await afterLive("Student removed.");
+        } catch (error) {
+          notify(errorMessage(error), "err");
+          throw error;
+        }
+      },
+      async archiveStudent(id) {
+        if (!snapshot.school) throw new Error("Create the school first.");
+        assertWritable();
+        try {
+          if (mode === "demo") {
+            demoRef.current?.archiveStudent(id);
+            await afterDemo("Student archived. Their payments stay in this term's totals.");
+            return;
+          }
+          await liveRef.current?.archiveStudent(snapshot.school, id);
+          await afterLive("Student archived. Their payments stay in this term's totals.");
+        } catch (error) {
+          notify(errorMessage(error), "err");
+          throw error;
+        }
+      },
+      async restoreStudent(id) {
+        if (!snapshot.school) throw new Error("Create the school first.");
+        assertWritable();
+        try {
+          if (mode === "demo") {
+            demoRef.current?.restoreStudent(id);
+            await afterDemo("Student restored to the roll.");
+            return;
+          }
+          await liveRef.current?.restoreStudent(snapshot.school, id);
+          await afterLive("Student restored to the roll.");
         } catch (error) {
           notify(errorMessage(error), "err");
           throw error;
@@ -257,6 +327,22 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           if (mode === "demo") await afterDemo("Payment recorded.");
           else await afterLive("Payment recorded.");
           return payment;
+        } catch (error) {
+          notify(errorMessage(error), "err");
+          throw error;
+        }
+      },
+      async voidPayment(paymentId, reason) {
+        if (!snapshot.school) throw new Error("Create the school first.");
+        assertWritable();
+        try {
+          if (mode === "demo") {
+            demoRef.current?.voidPayment(paymentId, reason);
+            await afterDemo("Payment voided. It stays on the ledger and no longer counts toward the balance.");
+            return;
+          }
+          await liveRef.current?.voidPayment(snapshot.school, paymentId, reason);
+          await afterLive("Payment voided. It stays on the ledger and no longer counts toward the balance.");
         } catch (error) {
           notify(errorMessage(error), "err");
           throw error;
@@ -292,6 +378,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           let already = 0;
           const errors: string[] = [];
           for (const student of snapshot.students) {
+            if (!onActiveRoll(student)) continue;
             try {
               const result = await liveRef.current!.markFeeding(snapshot.school, student.id, date);
               if (result === "marked") marked += 1;
@@ -334,14 +421,17 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         notify("Demo data reset on this device.");
       },
       async signOut() {
+        clearOfflineLedgerStorage();
         writeAppMode(null);
         if (mode === "live" && publicSupabaseConfig()) {
           const { error } = await createClient().auth.signOut();
           if (error) {
             notify(error.message, "err");
+            await refresh();
             return;
           }
         }
+        setSnapshot(emptySnapshot);
         router.push("/login");
         router.refresh();
       },
@@ -374,14 +464,22 @@ function LoadFailure({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
-async function liveSession(): Promise<boolean> {
-  if (!publicSupabaseConfig()) return false;
+async function liveAuth(): Promise<{ state: "signed-in"; userId: string } | { state: "signed-out" } | { state: "unknown" }> {
+  if (!publicSupabaseConfig()) return { state: "signed-out" };
   try {
-    const { data } = await createClient().auth.getUser();
-    return Boolean(data.user);
-  } catch {
-    return false;
+    const { data, error } = await createClient().auth.getUser();
+    if (error && isNetworkError(error)) return { state: "unknown" };
+    if (!data.user) return { state: "signed-out" };
+    return { state: "signed-in", userId: data.user.id };
+  } catch (error) {
+    if (isNetworkError(error)) return { state: "unknown" };
+    return { state: "signed-out" };
   }
+}
+
+function isSignInRequired(error: unknown): boolean {
+  const message = errorMessage(error).toLowerCase();
+  return message.includes("sign in required") || message.includes("auth session missing") || message.includes("invalid jwt");
 }
 
 export function useLedger(): LedgerContextValue {

@@ -35,21 +35,39 @@ async function recordVerifiedCharge(charge: VerifiedCharge): Promise<"recorded" 
   const studentResult = link
     ? await service
         .from("students")
-        .select("id, first_name, last_name, class_name, term_fee")
+        .select("id, first_name, last_name, class_name, term_fee, archived_at")
         .eq("id", link.student_id)
         .eq("school_id", link.school_id)
         .maybeSingle()
     : { data: null, error: null };
   if (studentResult.error) throw new Error(studentResult.error.message);
+  if (studentResult.data?.archived_at) return "ignored";
+
+  const schoolResult = link
+    ? await service.from("schools").select("term, academic_year").eq("id", link.school_id).maybeSingle()
+    : { data: null, error: null };
+  if (schoolResult.error) throw new Error(schoolResult.error.message);
 
   const paidResult = link
-    ? await service.from("payments").select("id, amount, txn_id").eq("student_id", link.student_id).eq("school_id", link.school_id)
+    ? await service
+        .from("payments")
+        .select("id, amount, txn_id, term, academic_year, status")
+        .eq("student_id", link.student_id)
+        .eq("school_id", link.school_id)
     : { data: [], error: null };
   if (paidResult.error) throw new Error(paidResult.error.message);
 
   const rows = paidResult.data ?? [];
   const existingPayment = rows.some((row) => row.txn_id === charge.reference);
-  const paid = rows.reduce((sum, row) => sum + Number(row.amount), 0);
+  const paid = rows
+    .filter(
+      (row) =>
+        row.status === "recorded" &&
+        schoolResult.data &&
+        row.term === schoolResult.data.term &&
+        row.academic_year === schoolResult.data.academic_year,
+    )
+    .reduce((sum, row) => sum + Number(row.amount), 0);
   const outstanding = studentResult.data ? Number(studentResult.data.term_fee) - paid : 0;
   const decision = decideSettlement({
     reference: charge.reference,
@@ -89,13 +107,15 @@ async function recordVerifiedCharge(charge: VerifiedCharge): Promise<"recorded" 
     paid_on: accraPaidOn(),
     txn_id: charge.reference,
     notes: "Recorded from the verified Paystack webhook.",
+    term: schoolResult.data?.term,
+    academic_year: schoolResult.data?.academic_year,
   });
   if (inserted.error) {
     if (inserted.error.code === "23505") {
       await service.from("payment_links").update({ status: "paid" }).eq("reference", charge.reference);
       return "duplicate";
     }
-    if (/outstanding|exceeds/i.test(inserted.error.message)) return "ignored";
+    if (/outstanding|exceeds|archived/i.test(inserted.error.message)) return "ignored";
     throw new Error(inserted.error.message);
   }
   const marked = await service.from("payment_links").update({ status: "paid" }).eq("reference", charge.reference);

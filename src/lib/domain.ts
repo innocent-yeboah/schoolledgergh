@@ -9,6 +9,7 @@ import type {
   SchoolProfile,
   StudentRecord,
   StudentView,
+  TermScope,
 } from "@/lib/types";
 
 export const CLASSES = [
@@ -120,11 +121,63 @@ export function feeStatus(termFee: number, paid: number): FeeStatus {
   return "paid";
 }
 
-export function buildStudentViews(students: StudentRecord[], payments: PaymentRecord[]): StudentView[] {
+export function termScope(school: Pick<SchoolProfile, "term" | "academicYear">): TermScope {
+  return { term: school.term, academicYear: school.academicYear };
+}
+
+export function countsTowardTerm(
+  payment: Pick<PaymentRecord, "term" | "academicYear" | "status">,
+  scope: TermScope,
+): boolean {
+  return payment.status === "recorded" && payment.term === scope.term && payment.academicYear === scope.academicYear;
+}
+
+export function paymentsInTerm(payments: PaymentRecord[], scope: TermScope): PaymentRecord[] {
+  return payments.filter((payment) => payment.term === scope.term && payment.academicYear === scope.academicYear);
+}
+
+export function onActiveRoll(student: Pick<StudentRecord, "archivedAt">): boolean {
+  return !student.archivedAt;
+}
+
+export function studentHasPaymentHistory(studentId: string, payments: PaymentRecord[]): boolean {
+  return payments.some((payment) => payment.studentId === studentId);
+}
+
+export function studentRemovalBlock(studentId: string, payments: PaymentRecord[]): string | null {
+  if (!studentHasPaymentHistory(studentId, payments)) return null;
+  return "This student has payment history. Archive them instead of deleting. Their payments stay in the term totals.";
+}
+
+export function validateVoidReason(reason: string): string {
+  const trimmed = reason.trim();
+  if (!trimmed) throw new Error("A void reason is required.");
+  if (trimmed.length > 500) throw new Error("Void reason must be 500 characters or fewer.");
+  return trimmed;
+}
+
+export function normalizeStudent(student: StudentRecord): StudentRecord {
+  return { ...student, archivedAt: student.archivedAt ?? null };
+}
+
+export function normalizePayment(payment: PaymentRecord): PaymentRecord {
+  const status = payment.status === "void" ? "void" : "recorded";
+  return {
+    ...payment,
+    term: payment.term ?? "",
+    academicYear: payment.academicYear ?? "",
+    status,
+    voidReason: status === "void" ? payment.voidReason ?? "" : "",
+    voidedAt: status === "void" ? payment.voidedAt ?? null : null,
+    voidedBy: status === "void" ? payment.voidedBy ?? null : null,
+  };
+}
+
+export function buildStudentViews(students: StudentRecord[], payments: PaymentRecord[], scope: TermScope): StudentView[] {
   return students
     .map((student) => {
       const rows = payments
-        .filter((payment) => payment.studentId === student.id)
+        .filter((payment) => payment.studentId === student.id && countsTowardTerm(payment, scope))
         .sort(comparePayments);
       const paid = roundMoney(rows.reduce((sum, payment) => sum + payment.amount, 0));
       const balance = roundMoney(student.termFee - paid);
@@ -147,12 +200,13 @@ export function annotatePayments(students: StudentRecord[], payments: PaymentRec
   const balanceById = new Map<string, number | null>();
   const ordered = [...payments].sort(comparePayments);
   for (const payment of ordered) {
-    if (!payment.studentId || !fees.has(payment.studentId)) {
+    if (payment.status === "void" || !payment.studentId || !fees.has(payment.studentId)) {
       balanceById.set(payment.id, null);
       continue;
     }
-    const next = roundMoney((running.get(payment.studentId) ?? 0) + payment.amount);
-    running.set(payment.studentId, next);
+    const key = `${payment.studentId}\n${payment.academicYear}\n${payment.term}`;
+    const next = roundMoney((running.get(key) ?? 0) + payment.amount);
+    running.set(key, next);
     balanceById.set(payment.id, roundMoney((fees.get(payment.studentId) ?? 0) - next));
   }
   return [...payments]

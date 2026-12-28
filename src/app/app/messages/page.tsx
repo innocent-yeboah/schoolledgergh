@@ -23,7 +23,8 @@ export default function MessagesPage() {
   const [sms, setSms] = useState("Dear {parent_name}, {student_name} owes GH₵{balance} for {term} ({academic_year}). Pay with mobile money: {payment_link}");
   const [subject, setSubject] = useState(ledger.school ? `School fee reminder — ${ledger.school.term}` : "School notice");
   const [body, setBody] = useState("");
-  const recipients = useMemo(() => filterStudents(ledger.students, audience, studentId), [audience, ledger.students, studentId]);
+  const activeStudents = useMemo(() => ledger.students.filter((student) => !student.archivedAt), [ledger.students]);
+  const recipients = useMemo(() => filterStudents(activeStudents, audience, studentId), [audience, activeStudents, studentId]);
   const sample = recipients[0];
 
   return (
@@ -35,7 +36,7 @@ export default function MessagesPage() {
       </div>
       {tab === "whatsapp" ? (
         <Card title="WhatsApp reminders">
-          <AudienceFields audience={audience} setAudience={setAudience} studentId={studentId} setStudentId={setStudentId} students={ledger.students} />
+          <AudienceFields audience={audience} setAudience={setAudience} studentId={studentId} setStudentId={setStudentId} students={activeStudents} />
           <Field label="Message type">
             <SelectInput value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
               <option value="reminder">Fee reminder</option>

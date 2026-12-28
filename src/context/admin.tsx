@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { suggestedAcademicPeriod } from "@/lib/academic";
+import { clearOfflineLedgerStorage } from "@/lib/data/cache";
 import { readAppMode, writeAppMode } from "@/lib/mode";
 import { createClient } from "@/lib/supabase/client";
 import { publicSupabaseConfig } from "@/lib/supabase/env";
@@ -166,6 +167,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       setNotice(`${payload.name || "School"} was deleted.`);
     },
     async signOut() {
+      clearOfflineLedgerStorage();
       writeAppMode(null);
       if (publicSupabaseConfig()) {
         try {

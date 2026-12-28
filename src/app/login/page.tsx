@@ -6,6 +6,7 @@ import { GyeNyame, KenteTexture, LineIcon, WhatsAppIcon, iconPath } from "@/comp
 import { PwaRegister } from "@/components/pwa";
 import { suggestedAcademicPeriod } from "@/lib/academic";
 import { friendlyAuth, loginErrorFromQuery, RESET_EMAIL_SENT, sendPasswordReset } from "@/lib/auth/password-reset";
+import { prepareLedgerCacheForUser } from "@/lib/data/cache";
 import { demoModeEnabled, savePendingSchool, writeAppMode } from "@/lib/mode";
 import { createClient } from "@/lib/supabase/client";
 import { publicSupabaseConfig, supportWhatsApp } from "@/lib/supabase/env";
@@ -21,8 +22,8 @@ const BENEFITS = [
     icon: iconPath.phone,
   },
   {
-    title: "Automatic SMS reminders to parents",
-    detail: "A text when a balance is still open",
+    title: "Fee reminders via WhatsApp and SMS",
+    detail: "Message parents about an open balance",
     icon: iconPath.message,
   },
   {
@@ -154,8 +155,9 @@ function LoginScreen({ linkError }: { linkError: string }) {
     setPending(true);
     try {
       const supabase = createClient();
-      const { error: signError } = await supabase.auth.signInWithPassword({ email, password: login.password });
+      const { data: signIn, error: signError } = await supabase.auth.signInWithPassword({ email, password: login.password });
       if (signError) throw new Error(friendlyAuth(signError.message));
+      if (signIn.user) prepareLedgerCacheForUser(signIn.user.id);
       writeAppMode(null);
       const response = await fetch("/api/admin/me");
       const body = (await response.json()) as { admin?: boolean };
@@ -216,6 +218,7 @@ function LoginScreen({ linkError }: { linkError: string }) {
         throw new Error(`The account was created, but the school was not saved: ${insertError.message}`);
       }
       writeAppMode(null);
+      if (data.user) prepareLedgerCacheForUser(data.user.id);
       router.push("/app");
       router.refresh();
     } catch (caught) {
@@ -621,11 +624,11 @@ function LoginScreen({ linkError }: { linkError: string }) {
           <footer className="mt-5 text-center text-sm text-ink-700">
             <p>© {year} SchoolLedger GH</p>
             <p className="mt-1 flex items-center justify-center gap-3">
-              <a href="#" className={`rounded-sm font-semibold text-forest-900 underline-offset-4 hover:underline ${focusRing}`}>
+              <a href="/privacy" className={`rounded-sm font-semibold text-forest-900 underline-offset-4 hover:underline ${focusRing}`}>
                 Privacy
               </a>
               <span aria-hidden="true">·</span>
-              <a href="#" className={`rounded-sm font-semibold text-forest-900 underline-offset-4 hover:underline ${focusRing}`}>
+              <a href="/terms" className={`rounded-sm font-semibold text-forest-900 underline-offset-4 hover:underline ${focusRing}`}>
                 Terms
               </a>
             </p>

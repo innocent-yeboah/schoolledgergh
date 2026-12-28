@@ -5,9 +5,14 @@ import {
   DEFAULT_TPL_REMINDER,
   buildStudentViews,
   defaultClassFees,
+  normalizePayment,
+  normalizeStudent,
   studentName,
+  studentRemovalBlock,
+  termScope,
   validateNewStudent,
   validatePayment,
+  validateVoidReason,
 } from "@/lib/domain";
 import { createId, createTxnId, todayISO } from "@/lib/format";
 import type {
@@ -53,10 +58,10 @@ export function createDemoSnapshot(now = new Date()): LedgerSnapshot {
   ];
   const day = todayISO(now);
   const payments: PaymentRecord[] = [
-    payment("P-KOJO", "S-KOJO", "Kojo Mensah", "Basic 4", 400, "Cash", day, "SL-DEMO-KOJO"),
-    payment("P-AMA", "S-AMA", "Ama Owusu", "Basic 2", 100, "MTN Mobile Money", day, "SL-DEMO-AMA", "First instalment"),
-    payment("P-YAW", "S-YAW", "Yaw Darko", "Basic 6", 200, "Bank Transfer", day, "SL-DEMO-YAW"),
-    payment("P-ABE", "S-ABE", "Abena Sarpong", "Creche", 250, "Telecel", day, "SL-DEMO-ABE"),
+    payment("P-KOJO", "S-KOJO", "Kojo Mensah", "Basic 4", 400, "Cash", day, "SL-DEMO-KOJO", "", school.term, school.academicYear),
+    payment("P-AMA", "S-AMA", "Ama Owusu", "Basic 2", 100, "MTN Mobile Money", day, "SL-DEMO-AMA", "First instalment", school.term, school.academicYear),
+    payment("P-YAW", "S-YAW", "Yaw Darko", "Basic 6", 200, "Bank Transfer", day, "SL-DEMO-YAW", "", school.term, school.academicYear),
+    payment("P-ABE", "S-ABE", "Abena Sarpong", "Creche", 250, "Telecel", day, "SL-DEMO-ABE", "", school.term, school.academicYear),
   ];
   const feeding: FeedingRecord[] = [
     { id: "F-KOJO", studentId: "S-KOJO", feedDate: day },
@@ -89,7 +94,7 @@ function student(
   parentEmail: string,
   termFee: number,
 ): StudentRecord {
-  return { id, schoolId, firstName, lastName, className, gender, parentName, parentPhone, parentEmail, termFee };
+  return { id, schoolId, firstName, lastName, className, gender, parentName, parentPhone, parentEmail, termFee, archivedAt: null };
 }
 
 function payment(
@@ -102,6 +107,8 @@ function payment(
   paidOn: string,
   txnId: string,
   notes = "",
+  term = "",
+  academicYear = "",
 ): PaymentRecord {
   return {
     id,
@@ -114,6 +121,12 @@ function payment(
     txnId,
     notes,
     createdAt: new Date().toISOString(),
+    term,
+    academicYear,
+    status: "recorded",
+    voidReason: "",
+    voidedAt: null,
+    voidedBy: null,
   };
 }
 
@@ -173,6 +186,7 @@ export class DemoLedger {
       parentPhone: input.parentPhone.trim(),
       parentEmail: input.parentEmail.trim(),
       termFee,
+      archivedAt: null,
     };
     this.snapshot.students.push(row);
     this.persist();
@@ -182,18 +196,45 @@ export class DemoLedger {
   removeStudent(id: string): void {
     const existing = this.snapshot.students.find((item) => item.id === id);
     if (!existing) throw new Error("That student is no longer on the roll.");
+    const block = studentRemovalBlock(id, this.snapshot.payments);
+    if (block) throw new Error(block);
     this.snapshot.students = this.snapshot.students.filter((item) => item.id !== id);
     this.snapshot.feeding = this.snapshot.feeding.filter((item) => item.studentId !== id);
-    this.snapshot.payments = this.snapshot.payments.map((item) =>
-      item.studentId === id ? { ...item, studentId: null } : item,
-    );
+    this.persist();
+  }
+
+  archiveStudent(id: string): void {
+    const existing = this.snapshot.students.find((item) => item.id === id);
+    if (!existing) throw new Error("That student is no longer on the roll.");
+    if (existing.archivedAt) throw new Error("That student is already archived.");
+    existing.archivedAt = new Date().toISOString();
+    this.persist();
+  }
+
+  restoreStudent(id: string): void {
+    const existing = this.snapshot.students.find((item) => item.id === id);
+    if (!existing) throw new Error("That student is no longer on the roll.");
+    existing.archivedAt = null;
+    this.persist();
+  }
+
+  voidPayment(id: string, reason: string): void {
+    const voidReason = validateVoidReason(reason);
+    const payment = this.snapshot.payments.find((item) => item.id === id);
+    if (!payment) throw new Error("That payment is not on this ledger.");
+    if (payment.status === "void") throw new Error("That payment is already void.");
+    payment.status = "void";
+    payment.voidReason = voidReason;
+    payment.voidedAt = new Date().toISOString();
+    payment.voidedBy = this.snapshot.school?.userId ?? "demo-user";
     this.persist();
   }
 
   recordPayment(input: NewPaymentInput): PaymentRecord {
-    this.requireSchool();
-    const view = buildStudentViews(this.snapshot.students, this.snapshot.payments).find((item) => item.id === input.studentId);
+    const school = this.requireSchool();
+    const view = buildStudentViews(this.snapshot.students, this.snapshot.payments, termScope(school)).find((item) => item.id === input.studentId);
     if (!view) throw new Error("Choose a student who is still enrolled.");
+    if (view.archivedAt) throw new Error("This student is archived. Restore them before recording a payment.");
     const validated = validatePayment(view, input);
     const txnId = validated.txnId || createTxnId();
     if (this.snapshot.payments.some((item) => item.txnId === txnId)) {
@@ -210,6 +251,12 @@ export class DemoLedger {
       txnId,
       notes: input.notes.trim(),
       createdAt: new Date().toISOString(),
+      term: school.term,
+      academicYear: school.academicYear,
+      status: "recorded",
+      voidReason: "",
+      voidedAt: null,
+      voidedBy: null,
     };
     this.snapshot.payments.push(row);
     this.persist();
@@ -217,9 +264,9 @@ export class DemoLedger {
   }
 
   markFeeding(studentId: string, date: string): "marked" | "already" {
-    if (!this.snapshot.students.some((item) => item.id === studentId)) {
-      throw new Error("That student is no longer enrolled.");
-    }
+    const student = this.snapshot.students.find((item) => item.id === studentId);
+    if (!student) throw new Error("That student is no longer enrolled.");
+    if (student.archivedAt) throw new Error("This student is archived. Restore them before marking feeding.");
     if (this.snapshot.feeding.some((item) => item.studentId === studentId && item.feedDate === date)) return "already";
     this.snapshot.feeding.push({ id: createId("F"), studentId, feedDate: date });
     this.persist();
@@ -230,6 +277,7 @@ export class DemoLedger {
     let marked = 0;
     let already = 0;
     for (const student of this.snapshot.students) {
+      if (student.archivedAt) continue;
       const result = this.markFeeding(student.id, date);
       if (result === "marked") marked += 1;
       else already += 1;
@@ -276,7 +324,20 @@ function read(): LedgerSnapshot | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LedgerSnapshot;
     if (!parsed.school || !Array.isArray(parsed.students) || !Array.isArray(parsed.payments)) return null;
-    return parsed;
+    const school = parsed.school;
+    return {
+      school,
+      students: parsed.students.map(normalizeStudent),
+      payments: parsed.payments.map((payment) =>
+        normalizePayment({
+          ...payment,
+          term: payment.term || school.term,
+          academicYear: payment.academicYear || school.academicYear,
+        }),
+      ),
+      feeding: Array.isArray(parsed.feeding) ? parsed.feeding : [],
+      messages: Array.isArray(parsed.messages) ? parsed.messages : [],
+    };
   } catch {
     return null;
   }

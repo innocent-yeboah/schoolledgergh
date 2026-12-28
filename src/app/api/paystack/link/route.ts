@@ -34,20 +34,30 @@ export async function POST(request: Request) {
   const studentId = typeof body?.studentId === "string" ? body.studentId : "";
   if (!studentId) return NextResponse.json({ error: "Choose a student. Nothing was charged." }, { status: 400 });
 
-  const schoolResult = await supabase.from("schools").select("id, email").eq("user_id", auth.user.id).maybeSingle();
+  const schoolResult = await supabase.from("schools").select("id, email, term, academic_year").eq("user_id", auth.user.id).maybeSingle();
   if (schoolResult.error) return NextResponse.json({ error: schoolResult.error.message }, { status: 500 });
   if (!schoolResult.data) return NextResponse.json({ error: "Create your school before creating a payment link." }, { status: 400 });
 
   const studentResult = await supabase
     .from("students")
-    .select("id, first_name, last_name, parent_email, term_fee")
+    .select("id, first_name, last_name, parent_email, term_fee, archived_at")
     .eq("id", studentId)
     .eq("user_id", auth.user.id)
     .maybeSingle();
   if (studentResult.error) return NextResponse.json({ error: studentResult.error.message }, { status: 500 });
   if (!studentResult.data) return NextResponse.json({ error: "That student is not on your roll." }, { status: 404 });
+  if (studentResult.data.archived_at) {
+    return NextResponse.json({ error: "This student is archived. Restore them before creating a payment link. Nothing was charged." }, { status: 400 });
+  }
 
-  const paymentResult = await supabase.from("payments").select("amount").eq("student_id", studentId).eq("user_id", auth.user.id);
+  const paymentResult = await supabase
+    .from("payments")
+    .select("amount, term, academic_year, status")
+    .eq("student_id", studentId)
+    .eq("user_id", auth.user.id)
+    .eq("term", schoolResult.data.term)
+    .eq("academic_year", schoolResult.data.academic_year)
+    .eq("status", "recorded");
   if (paymentResult.error) return NextResponse.json({ error: paymentResult.error.message }, { status: 500 });
   const paid = (paymentResult.data ?? []).reduce((sum, row) => sum + Number(row.amount), 0);
   const balance = Number(studentResult.data.term_fee) - paid;

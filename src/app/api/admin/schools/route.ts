@@ -10,16 +10,16 @@ export async function GET() {
   const service = gate;
   const [schools, students, payments] = await Promise.all([
     service.from("schools").select("id, user_id, name, admin_name, phone, email, address, term, academic_year, created_at").order("name"),
-    service.from("students").select("school_id"),
-    service.from("payments").select("school_id, amount"),
+    service.from("students").select("school_id, archived_at"),
+    service.from("payments").select("school_id, amount, term, academic_year, status"),
   ]);
   const failure = schools.error || students.error || payments.error;
   if (failure) return NextResponse.json({ error: failure.message }, { status: 500 });
   return NextResponse.json({
     schools: summarizeSchools(
       (schools.data ?? []) as SchoolRow[],
-      (students.data ?? []) as { school_id: string }[],
-      (payments.data ?? []) as { school_id: string; amount: number }[],
+      (students.data ?? []) as { school_id: string; archived_at: string | null }[],
+      (payments.data ?? []) as { school_id: string; amount: number; term: string; academic_year: string; status: string }[],
     ),
   });
 }
