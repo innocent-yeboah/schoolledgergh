@@ -17,6 +17,8 @@ import {
 import { createId, createTxnId, todayISO } from "@/lib/format";
 import type { StatementProvider } from "@/lib/momo/parse";
 import type { StatementImportRecord } from "@/lib/momo/types";
+import { canWriteLedger, type SchoolMember, type SchoolRole } from "@/lib/staff/roles";
+import { studentMatchKey } from "@/lib/students/preview";
 import type {
   FeedingRecord,
   LedgerSnapshot,
@@ -32,6 +34,8 @@ import type {
 
 const KEY = "slgh.demo.school.v1";
 const IMPORT_KEY = "slgh.demo.momo-imports.v1";
+const ROLE_KEY = "slgh.demo.role.v1";
+const STAFF_KEY = "slgh.demo.staff.v1";
 
 export function createDemoSnapshot(now = new Date()): LedgerSnapshot {
   const period = suggestedAcademicPeriod(now);
@@ -132,6 +136,7 @@ function payment(
     voidReason: "",
     voidedAt: null,
     voidedBy: null,
+    recordedBy: "demo-user",
   };
 }
 
@@ -145,6 +150,18 @@ export class DemoLedger {
 
   load(): LedgerSnapshot {
     return structuredClone(this.snapshot);
+  }
+
+  role(): SchoolRole {
+    return readRole();
+  }
+
+  members(): SchoolMember[] {
+    return readStaff();
+  }
+
+  setRole(role: SchoolRole): void {
+    localStorage.setItem(ROLE_KEY, role);
   }
 
   saveSchool(school: SchoolProfile): SchoolProfile {
@@ -186,6 +203,7 @@ export class DemoLedger {
   }
 
   addStudent(input: NewStudentInput): StudentRecord {
+    this.assertWriter();
     const school = this.requireSchool();
     const { termFee } = validateNewStudent(school, input);
     const row: StudentRecord = {
@@ -218,6 +236,7 @@ export class DemoLedger {
   }
 
   archiveStudent(id: string): void {
+    this.assertWriter();
     const existing = this.snapshot.students.find((item) => item.id === id);
     if (!existing) throw new Error("That student is no longer on the roll.");
     if (existing.archivedAt) throw new Error("That student is already archived.");
@@ -233,6 +252,7 @@ export class DemoLedger {
   }
 
   voidPayment(id: string, reason: string): void {
+    this.assertWriter();
     const voidReason = validateVoidReason(reason);
     const payment = this.snapshot.payments.find((item) => item.id === id);
     if (!payment) throw new Error("That payment is not on this ledger.");
@@ -245,6 +265,7 @@ export class DemoLedger {
   }
 
   recordPayment(input: NewPaymentInput): PaymentRecord {
+    this.assertWriter();
     const school = this.requireSchool();
     const view = buildStudentViews(this.snapshot.students, this.snapshot.payments, termScope(school)).find((item) => item.id === input.studentId);
     if (!view) throw new Error("Choose a student who is still enrolled.");
@@ -271,6 +292,7 @@ export class DemoLedger {
       voidReason: "",
       voidedAt: null,
       voidedBy: null,
+      recordedBy: readRole() === "bursar" ? "demo-bursar" : "demo-user",
     };
     this.snapshot.payments.push(row);
     this.persist();
@@ -278,6 +300,7 @@ export class DemoLedger {
   }
 
   markFeeding(studentId: string, date: string): "marked" | "already" {
+    this.assertWriter();
     const student = this.snapshot.students.find((item) => item.id === studentId);
     if (!student) throw new Error("That student is no longer enrolled.");
     if (student.archivedAt) throw new Error("This student is archived. Restore them before marking feeding.");
@@ -346,10 +369,87 @@ export class DemoLedger {
     return row;
   }
 
+  importStudents(rows: Array<Record<string, unknown>>): { createdCount: number; skippedCount: number; duplicateCount: number } {
+    this.assertWriter();
+    const school = this.requireSchool();
+    let createdCount = 0;
+    let skippedCount = 0;
+    let duplicateCount = 0;
+    const seen = new Set(this.snapshot.students.map((student) => studentMatchKey(student.firstName, student.lastName, student.className, student.parentPhone)));
+    for (const row of rows) {
+      if (row.skip) {
+        skippedCount += 1;
+        continue;
+      }
+      const firstName = String(row.firstName ?? "").trim();
+      const lastName = String(row.lastName ?? "").trim();
+      const className = String(row.className ?? "").trim();
+      const parentName = String(row.parentName ?? "").trim();
+      const parentPhone = String(row.parentPhone ?? "").trim();
+      const key = studentMatchKey(firstName, lastName, className, parentPhone);
+      if (seen.has(key)) {
+        duplicateCount += 1;
+        continue;
+      }
+      try {
+        this.addStudent({
+          firstName,
+          lastName,
+          className,
+          gender: String(row.gender ?? ""),
+          parentName,
+          parentPhone,
+          parentEmail: String(row.parentEmail ?? ""),
+          termFee: typeof row.termFee === "number" ? row.termFee : null,
+        });
+        seen.add(key);
+        createdCount += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+    void school;
+    return { createdCount, skippedCount, duplicateCount };
+  }
+
+  inviteStaff(email: string, role: SchoolRole, fullName: string): void {
+    if (readRole() !== "owner") throw new Error("Only the owner can manage staff.");
+    const staff = readStaff();
+    staff.push({
+      id: `demo-${email}`,
+      userId: `demo-${email}`,
+      schoolId: "demo-school",
+      role,
+      fullName,
+      email,
+      createdAt: new Date().toISOString(),
+    });
+    localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+  }
+
+  changeStaffRole(memberId: string, role: SchoolRole): void {
+    if (readRole() !== "owner") throw new Error("Only the owner can manage staff.");
+    const staff = readStaff().map((member) => (member.id === memberId && member.role !== "owner" ? { ...member, role } : member));
+    localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+  }
+
+  removeStaff(memberId: string): void {
+    if (readRole() !== "owner") throw new Error("Only the owner can manage staff.");
+    localStorage.setItem(STAFF_KEY, JSON.stringify(readStaff().filter((member) => member.id !== memberId || member.role === "owner")));
+  }
+
   reset(): void {
     this.snapshot = createDemoSnapshot();
     localStorage.removeItem(IMPORT_KEY);
+    localStorage.removeItem(ROLE_KEY);
+    localStorage.removeItem(STAFF_KEY);
     this.persist();
+  }
+
+  private assertWriter(): void {
+    if (!canWriteLedger(readRole())) {
+      throw new Error("This login can view and export, but cannot change the roll or record payments.");
+    }
   }
 
   private requireSchool(): SchoolProfile {
@@ -370,6 +470,35 @@ function readImports(): StatementImportRecord[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function readRole(): SchoolRole {
+  try {
+    const value = localStorage.getItem(ROLE_KEY);
+    if (value === "bursar" || value === "viewer" || value === "owner") return value;
+  } catch {
+    // Demo role stays owner.
+  }
+  return "owner";
+}
+
+function readStaff(): SchoolMember[] {
+  const owner: SchoolMember = {
+    id: "demo-owner",
+    userId: "demo-user",
+    schoolId: "demo-school",
+    role: "owner",
+    fullName: "Adwoa Mensah",
+    email: "demo@brightfuture.edu.gh",
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    const raw = localStorage.getItem(STAFF_KEY);
+    const extra = raw ? (JSON.parse(raw) as SchoolMember[]) : [];
+    return [owner, ...(Array.isArray(extra) ? extra.filter((member) => member.role !== "owner") : [])];
+  } catch {
+    return [owner];
   }
 }
 

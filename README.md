@@ -9,6 +9,8 @@ This repository replaces the original single-file `index.html` app. It does **no
 - Sign up and sign in with Supabase Auth, or use the on-device demo.
 - Keep one school profile, with a term and academic year you choose.
 - Add students and set a fee per class, with an optional fee override.
+- Import a student roll from CSV or Excel, preview row problems, and save the ready rows in one step.
+- Invite a bursar or viewer so the school does not share one login.
 - Record a payment with method, note, date, and transaction ID. The amount paid and the balance are the sum of payment rows.
 - See Paid, Partial, and Owing, and search or filter the roll.
 - Open the defaulters list for the current term, filter by class or minimum balance, send a WhatsApp reminder, copy a bulk reminder list, or export CSV.
@@ -150,7 +152,9 @@ The schema and policies live in:
 
 `supabase/migrations/20261229140000_pending_school_registration.sql`
 
-The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. The fourth adds `statement_imports` and `statement_import_rows` so a bursar can audit each MoMo CSV upload. The fifth adds hashed parent fee-page links, school MoMo pay-in details, and a server-only lookup that returns one student's portal data. The sixth adds the owner console tables `platform_events` and `app_errors`, plus plan and status on each school, and records parent-link create and revoke events. The seventh stores pending school details from sign-up so the school is created on the first authenticated visit, including when email is confirmed on another device or the owner is sent to `/admin`. Apply these files in timestamp order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
+`supabase/migrations/20261229150000_staff_roles_and_student_imports.sql`
+
+The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. The fourth adds `statement_imports` and `statement_import_rows` so a bursar can audit each MoMo CSV upload. The fifth adds hashed parent fee-page links, school MoMo pay-in details, and a server-only lookup that returns one student's portal data. The sixth adds the owner console tables `platform_events` and `app_errors`, plus plan and status on each school, and records parent-link create and revoke events. The seventh stores pending school details from sign-up so the school is created on the first authenticated visit, including when email is confirmed on another device or the owner is sent to `/admin`. The eighth adds staff roles, email invites, and a transactional student import. Apply these files in timestamp order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
 
 The third file backfills existing payment rows with the school's current term and academic year. It does not delete payment rows. Apply it to staging, check a school's balances, and only then apply the same file to production. This repo does not run that step.
 
@@ -220,4 +224,4 @@ Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm and Git
 - Handset delivery reports from the SMS provider. `sent` means the provider accepted the message.
 - The Capacitor Android project.
 - A data migration from the original production tables, if those rows should move.
-- Staff roles inside one school, and stored support tickets.
+- Stored support tickets.

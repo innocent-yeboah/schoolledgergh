@@ -14,7 +14,10 @@ export async function POST(request: Request) {
     let schoolId: string | null = null;
     let schoolName = "";
     if (service) {
-      const school = await service.from("schools").select("id, name").eq("user_id", data.user.id).maybeSingle();
+      const membership = await service.from("school_members").select("school_id").eq("user_id", data.user.id).maybeSingle();
+      const school = membership.data?.school_id
+        ? await service.from("schools").select("id, name").eq("id", membership.data.school_id).maybeSingle()
+        : await service.from("schools").select("id, name").eq("user_id", data.user.id).maybeSingle();
       schoolId = school.data?.id ?? null;
       schoolName = school.data?.name ?? "";
     }

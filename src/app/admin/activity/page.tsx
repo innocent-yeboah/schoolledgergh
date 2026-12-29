@@ -54,7 +54,7 @@ export default function AdminActivityPage() {
           {visible.map((event) => (
             <li key={event.id} className="px-4 py-3">
               <p className="font-semibold">{event.summary}</p>
-              <p className="text-sm capitalize text-ink-400">{event.eventType.replaceAll("_", " ")} · {event.schoolName || "Platform"} · {formatWhen(event.occurredAt)}</p>
+              <p className="text-sm capitalize text-ink-400">{event.eventType.replaceAll("_", " ")} · {event.schoolName || "Platform"} · {event.actorEmail || event.actorUserId || "Staff"} · {formatWhen(event.occurredAt)}</p>
             </li>
           ))}
         </ul>

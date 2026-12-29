@@ -17,6 +17,7 @@ import { createId, createTxnId } from "@/lib/format";
 import { clearPendingSchool, readPendingSchool } from "@/lib/mode";
 import type { StatementImportRecord } from "@/lib/momo/types";
 import type { StatementProvider } from "@/lib/momo/parse";
+import { isSchoolRole, type SchoolMember, type SchoolRole } from "@/lib/staff/roles";
 import type {
   FeedingRecord,
   LedgerSnapshot,
@@ -66,6 +67,7 @@ type StudentRow = {
 
 type PaymentRow = {
   id: string;
+  user_id?: string | null;
   student_id: string | null;
   student_name: string;
   class_name: string;
@@ -111,8 +113,10 @@ type ImportRow = {
 export class LiveLedger {
   private client = createClient();
   private userId = "";
+  role: SchoolRole = "owner";
+  members: SchoolMember[] = [];
 
-  async load(): Promise<{ userId: string; snapshot: LedgerSnapshot }> {
+  async load(): Promise<{ userId: string; snapshot: LedgerSnapshot; role: SchoolRole; members: SchoolMember[] }> {
     const user = await this.currentUser();
     prepareLedgerCacheForUser(user.id);
     this.userId = user.id;
@@ -120,13 +124,16 @@ export class LiveLedger {
     if (!school) {
       school = await this.completePendingRegistration(user.id, user.email || "");
     }
-    const [students, payments, feeding, messages] = await Promise.all([
-      this.fetchStudents(user.id),
-      this.fetchPayments(user.id),
-      this.fetchFeeding(user.id),
-      this.fetchMessages(user.id),
+    const schoolId = school?.id ?? "";
+    const [students, payments, feeding, messages, members] = await Promise.all([
+      this.fetchStudents(schoolId, user.id),
+      this.fetchPayments(schoolId, user.id),
+      this.fetchFeeding(schoolId, user.id),
+      this.fetchMessages(schoolId, user.id),
+      this.fetchMembers(schoolId),
     ]);
-    return { userId: user.id, snapshot: { school, students, payments, feeding, messages } };
+    this.members = members;
+    return { userId: user.id, snapshot: { school, students, payments, feeding, messages }, role: this.role, members };
   }
 
   async saveSchool(school: SchoolProfile): Promise<SchoolProfile> {
@@ -134,7 +141,6 @@ export class LiveLedger {
       .from("schools")
       .update(schoolToRow(school))
       .eq("id", school.id)
-      .eq("user_id", school.userId)
       .select("*")
       .single();
     if (error) throw new Error(error.message);
@@ -153,7 +159,7 @@ export class LiveLedger {
     const row = {
       id: createId("S"),
       school_id: school.id,
-      user_id: school.userId,
+      user_id: this.userId || school.userId,
       first_name: input.firstName.trim(),
       last_name: input.lastName.trim(),
       class_name: input.className,
@@ -170,19 +176,19 @@ export class LiveLedger {
   }
 
   async removeStudent(school: SchoolProfile, id: string): Promise<void> {
-    const payments = await this.fetchPayments(school.userId);
+    const payments = await this.fetchPayments(school.id, school.userId);
     const block = studentRemovalBlock(id, payments);
     if (block) throw new Error(block);
-    const { error } = await this.client.from("students").delete().eq("id", id).eq("user_id", school.userId);
+    const { error } = await this.client.from("students").delete().eq("id", id).eq("school_id", school.id);
     if (error) throw new Error(studentDeleteError(error.message));
   }
 
   async archiveStudent(school: SchoolProfile, id: string): Promise<void> {
     const { data, error } = await this.client
       .from("students")
-      .update({ archived_at: new Date().toISOString(), archived_by: school.userId })
+      .update({ archived_at: new Date().toISOString(), archived_by: this.userId || school.userId })
       .eq("id", id)
-      .eq("user_id", school.userId)
+      .eq("school_id", school.id)
       .is("archived_at", null)
       .select("id");
     if (error) throw new Error(error.message);
@@ -194,7 +200,7 @@ export class LiveLedger {
       .from("students")
       .update({ archived_at: null, archived_by: null })
       .eq("id", id)
-      .eq("user_id", school.userId)
+      .eq("school_id", school.id)
       .select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Error("That student is not on this roll.");
@@ -208,10 +214,10 @@ export class LiveLedger {
         status: "void",
         void_reason: voidReason,
         voided_at: new Date().toISOString(),
-        voided_by: school.userId,
+        voided_by: this.userId || school.userId,
       })
       .eq("id", paymentId)
-      .eq("user_id", school.userId)
+      .eq("school_id", school.id)
       .eq("status", "recorded")
       .select("id");
     if (error) throw new Error(error.message);
@@ -227,7 +233,7 @@ export class LiveLedger {
     const row = {
       id: createId("P"),
       school_id: school.id,
-      user_id: school.userId,
+      user_id: this.userId || school.userId,
       student_id: view.id,
       student_name: studentName(view),
       class_name: view.className,
@@ -248,7 +254,7 @@ export class LiveLedger {
     const { data, error } = await this.client
       .from("statement_imports")
       .select("id, file_name, provider, row_count, matched_count, posted_count, skipped_count, already_recorded_count, created_at")
-      .eq("user_id", school.userId)
+      .eq("school_id", school.id)
       .order("created_at", { ascending: false })
       .limit(20);
     if (error) throw new Error(error.message);
@@ -282,7 +288,7 @@ export class LiveLedger {
       .from("statement_imports")
       .insert({
         school_id: school.id,
-        user_id: school.userId,
+        user_id: this.userId || school.userId,
         file_name: input.fileName,
         provider: input.provider,
         row_count: input.rowCount,
@@ -300,7 +306,7 @@ export class LiveLedger {
         input.rows.map((row) => ({
           import_id: saved.id,
           school_id: school.id,
-          user_id: school.userId,
+          user_id: this.userId || school.userId,
           txn_id: row.txnId,
           amount: row.amount,
           paid_on: row.paidOn,
@@ -320,7 +326,7 @@ export class LiveLedger {
   async markFeeding(school: SchoolProfile, studentId: string, date: string): Promise<"marked" | "already"> {
     const { error } = await this.client.from("feeding_marks").insert({
       school_id: school.id,
-      user_id: school.userId,
+      user_id: this.userId || school.userId,
       student_id: studentId,
       feed_date: date,
     });
@@ -334,7 +340,7 @@ export class LiveLedger {
   async logMessage(school: SchoolProfile, input: NewMessageInput): Promise<void> {
     const { error } = await this.client.from("message_log").insert({
       school_id: school.id,
-      user_id: school.userId,
+      user_id: this.userId || school.userId,
       channel: input.channel,
       message_type: input.messageType,
       recipient: input.recipient,
@@ -411,36 +417,76 @@ export class LiveLedger {
   }
 
   private async fetchSchool(userId: string): Promise<SchoolProfile | null> {
+    const membership = await this.client
+      .from("school_members")
+      .select("school_id, role")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!membership.error && membership.data?.school_id) {
+      this.role = isSchoolRole(String(membership.data.role)) ? (membership.data.role as SchoolRole) : "owner";
+      const { data, error } = await this.client.from("schools").select("*").eq("id", membership.data.school_id).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? mapSchool(data as SchoolRow) : null;
+    }
     const { data, error } = await this.client.from("schools").select("*").eq("user_id", userId).maybeSingle();
     if (error) throw new Error(error.message);
+    this.role = "owner";
     return data ? mapSchool(data as SchoolRow) : null;
   }
 
-  private async fetchStudents(userId: string): Promise<StudentRecord[]> {
-    const { data, error } = await this.client.from("students").select("*").eq("user_id", userId).order("first_name");
+  private async fetchMembers(schoolId: string): Promise<SchoolMember[]> {
+    if (!schoolId) return [];
+    const { data, error } = await this.client
+      .from("school_members")
+      .select("id, school_id, user_id, role, full_name, email, created_at")
+      .eq("school_id", schoolId)
+      .order("created_at");
+    if (error) return [];
+    return ((data ?? []) as Array<{ id: string; school_id: string; user_id: string; role: string; full_name: string; email: string; created_at: string }>)
+      .filter((row) => isSchoolRole(row.role))
+      .map((row) => ({
+        id: row.id,
+        schoolId: row.school_id,
+        userId: row.user_id,
+        role: row.role as SchoolRole,
+        fullName: row.full_name,
+        email: row.email,
+        createdAt: row.created_at,
+      }));
+  }
+
+  private async fetchStudents(schoolId: string, userId: string): Promise<StudentRecord[]> {
+    let query = this.client.from("students").select("*").order("first_name");
+    query = schoolId ? query.eq("school_id", schoolId) : query.eq("user_id", userId);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data ?? []) as StudentRow[]).map(mapStudent);
   }
 
-  private async fetchPayments(userId: string): Promise<PaymentRecord[]> {
-    const { data, error } = await this.client.from("payments").select("*").eq("user_id", userId).order("paid_on", { ascending: false });
+  private async fetchPayments(schoolId: string, userId: string): Promise<PaymentRecord[]> {
+    let query = this.client.from("payments").select("*").order("paid_on", { ascending: false });
+    query = schoolId ? query.eq("school_id", schoolId) : query.eq("user_id", userId);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data ?? []) as PaymentRow[]).map(mapPayment);
   }
 
-  private async fetchFeeding(userId: string): Promise<FeedingRecord[]> {
-    const { data, error } = await this.client.from("feeding_marks").select("id, student_id, feed_date").eq("user_id", userId);
+  private async fetchFeeding(schoolId: string, userId: string): Promise<FeedingRecord[]> {
+    let query = this.client.from("feeding_marks").select("id, student_id, feed_date");
+    query = schoolId ? query.eq("school_id", schoolId) : query.eq("user_id", userId);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data ?? []) as FeedingRow[]).map((row) => ({ id: row.id, studentId: row.student_id, feedDate: row.feed_date }));
   }
 
-  private async fetchMessages(userId: string): Promise<MessageRecord[]> {
-    const { data, error } = await this.client
+  private async fetchMessages(schoolId: string, userId: string): Promise<MessageRecord[]> {
+    let query = this.client
       .from("message_log")
       .select("id, channel, message_type, recipient, student_label, txn_id, status, created_at")
-      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(100);
+    query = schoolId ? query.eq("school_id", schoolId) : query.eq("user_id", userId);
+    const { data, error } = await query;
     if (error) throw new Error(error.message);
     return ((data ?? []) as MessageRow[]).map((row) => ({
       id: row.id,
@@ -530,6 +576,7 @@ function mapPayment(row: PaymentRow): PaymentRecord {
     voidReason: row.void_reason ?? "",
     voidedAt: row.voided_at ?? null,
     voidedBy: row.voided_by ?? null,
+    recordedBy: row.user_id ?? null,
   };
 }
 

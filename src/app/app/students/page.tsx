@@ -38,8 +38,11 @@ export default function StudentsPage() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={() => setOpen(true)}>Add student</Button>
+        {ledger.canWrite ? <Button type="button" onClick={() => setOpen(true)}>Add student</Button> : null}
+        {ledger.canWrite ? <Link href="/app/students/import" className="inline-flex min-h-12 items-center rounded-xl border border-mint-200 bg-white px-4 font-semibold text-forest-800">Import CSV or Excel</Link> : null}
+        {ledger.canManageStaff ? <Link href="/app/staff" className="inline-flex min-h-12 items-center rounded-xl border border-mint-200 bg-white px-4 font-semibold text-forest-800">Staff</Link> : null}
       </div>
+      {!ledger.canWrite ? <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm text-ink-700">Viewer login: you can search and export, but you cannot add or archive students.</p> : null}
       <TextInput placeholder="Search name or ID" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search students" />
       <div className="flex gap-2 overflow-x-auto">
         {(["active", "archived"] as const).map((item) => (

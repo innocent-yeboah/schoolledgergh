@@ -6,6 +6,19 @@ export function toGhInternational(phone: string): string | null {
   return null;
 }
 
+export function toGhLocal(phone: string): string | null {
+  const international = toGhInternational(phone);
+  if (!international) return null;
+  return `0${international.slice(3)}`;
+}
+
+export function phonesMatch(a: string, b: string): boolean {
+  const left = toGhInternational(a);
+  const right = toGhInternational(b);
+  if (left && right) return left === right;
+  return a.replace(/\D/g, "") !== "" && a.replace(/\D/g, "") === b.replace(/\D/g, "");
+}
+
 export function whatsAppLink(phone: string, text: string): string | null {
   const international = toGhInternational(phone);
   if (!international) return null;

@@ -29,6 +29,7 @@ export default function MessagesPage() {
 
   return (
     <div className="grid gap-4">
+      {!ledger.canWrite ? <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm text-ink-700">Viewer login: you can read the message log, but you cannot send reminders.</p> : null}
       <div className="grid grid-cols-3 gap-2">
         {(["whatsapp", "sms", "email"] as const).map((item) => (
           <button key={item} type="button" className={`min-h-12 rounded-xl font-semibold capitalize ${tab === item ? "bg-forest-800 text-white" : "bg-white"}`} onClick={() => setTab(item)}>{item === "sms" ? "SMS" : item === "email" ? "Email" : "WhatsApp"}</button>

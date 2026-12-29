@@ -33,6 +33,27 @@ export async function completePendingSchoolRegistration(
   }
 
   const userId = data.user.id;
+  try {
+    const accepted = await supabase.rpc("accept_school_invite");
+    if (!accepted.error && typeof accepted.data === "string" && accepted.data) {
+      try {
+        const { logPlatformEvent } = await import("@/lib/events/log");
+        await logPlatformEvent({
+          eventType: "staff_joined",
+          actorUserId: userId,
+          actorEmail: data.user.email ?? "",
+          schoolId: accepted.data,
+          summary: "A staff member joined the school.",
+        });
+      } catch {
+        // Joining still succeeds if the activity log is unavailable.
+      }
+      return { schoolId: accepted.data, created: false, hasSchool: true };
+    }
+  } catch {
+    // Older databases may not have staff invites yet.
+  }
+
   const existing = await findSchoolId(supabase, userId);
   if (existing) {
     await forgetPending(supabase);
@@ -77,6 +98,8 @@ async function findSchoolId(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
 ): Promise<string | null> {
+  const membership = await supabase.from("school_members").select("school_id").eq("user_id", userId).maybeSingle();
+  if (!membership.error && membership.data?.school_id) return membership.data.school_id as string;
   const { data, error } = await supabase.from("schools").select("id").eq("user_id", userId).maybeSingle();
   if (error || !data?.id) return null;
   return data.id as string;
