@@ -10,8 +10,8 @@ import { useAdmin } from "@/context/admin";
 const links = [
   { href: "/admin", label: "Overview", icon: "home" as const },
   { href: "/admin/schools", label: "Schools", icon: "schools" as const },
-  { href: "/admin/broadcast", label: "Broadcast", icon: "broadcast" as const },
-  { href: "/admin/tickets", label: "Tickets", icon: "messages" as const },
+  { href: "/admin/activity", label: "Activity", icon: "messages" as const },
+  { href: "/admin/health", label: "Health", icon: "settings" as const },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -22,7 +22,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col bg-forest-950 text-white md:flex">
         <div className="px-5 py-6">
           <p className="font-display text-xl">SchoolLedger</p>
-          <p className="mt-1 text-xs tracking-widest text-gold-100 uppercase">Platform admin</p>
+          <p className="mt-1 text-xs tracking-widest text-gold-100 uppercase">Owner console</p>
         </div>
         <nav className="flex flex-col gap-1 p-3">
           {links.map((link) => (
@@ -31,6 +31,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               {link.label}
             </Link>
           ))}
+          <Link href="/admin/broadcast" className={`flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${isActive(pathname, "/admin/broadcast") ? "bg-white/15" : "text-white/70"}`}>
+              <Icon name="broadcast" />
+              Broadcast
+            </Link>
+          <Link href="/admin/tickets" className={`flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${isActive(pathname, "/admin/tickets") ? "bg-white/15" : "text-white/70"}`}>Tickets</Link>
           <Link href="/admin/info" className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/70">Platform info</Link>
         </nav>
       </aside>

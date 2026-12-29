@@ -11,16 +11,25 @@ export default defineConfig({
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "npm start -- --port 3000",
-    url: "http://127.0.0.1:3000/login",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-    env: {
-      ...process.env,
-      PORTAL_FIXTURE: "1",
-      APP_ENV: process.env.APP_ENV || "development",
+  webServer: [
+    {
+      command: "npm start -- --port 3000",
+      url: "http://127.0.0.1:3000/login",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        ...process.env,
+        PORTAL_FIXTURE: "1",
+        APP_ENV: process.env.APP_ENV || "development",
+      },
     },
-  },
+    {
+      command: "npx next dev --hostname localhost --port 3001",
+      url: "http://localhost:3001/login",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: { NEXT_PUBLIC_DEMO_MODE: "true" },
+    },
+  ],
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });
