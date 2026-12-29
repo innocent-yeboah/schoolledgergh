@@ -6,6 +6,8 @@ export { INVALID_PORTAL_LINK, PORTAL_TOKEN_PATTERN, isPortalToken, portalPath, p
 export const PORTAL_TOKEN_BYTES = 32;
 export const PORTAL_HASH_PATTERN = /^[a-f0-9]{64}$/;
 export const PORTAL_LINK_TTL_DAYS = 180;
+export const PORTAL_PAY_REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const PORTAL_PAY_REF_LENGTH = 10;
 
 export function createPortalToken(bytes: Buffer = randomBytes(PORTAL_TOKEN_BYTES)): string {
   if (bytes.length !== PORTAL_TOKEN_BYTES) {
@@ -26,9 +28,10 @@ export function hashesMatch(left: string, right: string): boolean {
 }
 
 export function createPortalPayRef(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
-  for (let i = 0; i < 10; i += 1) out += alphabet[randomInt(alphabet.length)];
+  for (let i = 0; i < PORTAL_PAY_REF_LENGTH; i += 1) {
+    out += PORTAL_PAY_REF_ALPHABET[randomInt(PORTAL_PAY_REF_ALPHABET.length)];
+  }
   return `SLP-${out}`;
 }
 

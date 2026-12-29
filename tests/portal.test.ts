@@ -3,7 +3,14 @@ import { decideSettlement } from "@/lib/paystack/settle";
 import { paystackMode } from "@/lib/paystack/adapter";
 import { FIXTURE_REVOKED_TOKEN, FIXTURE_VALID_TOKEN, fixturePortalSnapshot, portalFixtureEnabled } from "@/lib/portal/fixture";
 import { momoFallback, buildPortalSnapshot, portalSnapshotLeaksPrivateData, validatePortalPayAmount } from "@/lib/portal/snapshot";
-import { createPortalPayRef, createPortalToken, hashPortalToken, hashesMatch, isPortalToken } from "@/lib/portal/token";
+import {
+  PORTAL_PAY_REF_ALPHABET,
+  createPortalPayRef,
+  createPortalToken,
+  hashPortalToken,
+  hashesMatch,
+  isPortalToken,
+} from "@/lib/portal/token";
 import { resetRateLimitForTests, takeRateLimit } from "@/lib/portal/rate-limit";
 import type { PaymentRecord, SchoolProfile, StudentRecord } from "@/lib/types";
 
@@ -41,9 +48,17 @@ describe("portal tokens", () => {
     expect(hashesMatch(hash, hashPortalToken(createPortalToken()))).toBe(false);
   });
 
-  it("creates an unbiased MoMo payment reference from a CSPRNG index", () => {
-    const ref = createPortalPayRef();
-    expect(ref).toMatch(/^SLP-[A-Z0-9]{10}$/);
+  it("creates a 10-character MoMo reference with no padding or ambiguous characters", () => {
+    expect(PORTAL_PAY_REF_ALPHABET).not.toMatch(/[01IO]/);
+    const refs = Array.from({ length: 50 }, () => createPortalPayRef());
+    const suffixes = new Set(refs.map((ref) => ref.slice(-2)));
+    for (const ref of refs) {
+      expect(ref).toMatch(/^SLP-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{10}$/);
+      expect(ref.slice(4)).toHaveLength(10);
+      expect(ref).not.toMatch(/[01IO]/);
+    }
+    expect(suffixes.size).toBeGreaterThan(1);
+    expect(refs.every((ref) => ref.endsWith("AA"))).toBe(false);
   });
 
   it("treats a revoked fixture token as invalid", () => {
