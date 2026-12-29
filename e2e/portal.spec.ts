@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { FIXTURE_PAYMENT_ID, FIXTURE_REVOKED_TOKEN, FIXTURE_VALID_TOKEN } from "../src/lib/portal/fixture";
+import { FIXTURE_PAYMENT_ID, FIXTURE_PAYOUT_TOKEN, FIXTURE_REVOKED_TOKEN, FIXTURE_VALID_TOKEN } from "../src/lib/portal/fixture";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -19,11 +19,20 @@ test("parent portal opens on a phone, shows a receipt, and offers the MoMo fallb
   await expect(page.getByRole("link", { name: "Share on WhatsApp" })).toBeVisible();
 
   await page.getByRole("link", { name: "Back to fee page" }).click();
-  await page.getByRole("button", { name: "Pay by MoMo" }).click();
+  await page.getByRole("button", { name: "Show payment instructions" }).click();
   const fallback = page.getByTestId("momo-fallback");
   await expect(fallback).toBeVisible();
   await expect(fallback.getByText("0244123456")).toBeVisible();
   await expect(fallback.getByText("SLP-E2EAMA01")).toBeVisible();
+  await expect(fallback.getByText("Or pay cash at Bright Future Academy and ask for a receipt.")).toBeVisible();
+});
+
+test("parent portal with a verified subaccount offers online Paystack checkout", async ({ page }) => {
+  await page.goto(`/p/${FIXTURE_PAYOUT_TOKEN}`);
+  await expect(page.getByRole("heading", { name: "Bright Future Academy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pay online" })).toBeVisible();
+  await expect(page.getByText("The money goes to the school's Paystack account, not to SchoolLedger.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay online" })).toBeVisible();
 });
 
 test("a revoked parent link shows the generic invalid page", async ({ page, request }) => {

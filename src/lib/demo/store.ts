@@ -443,6 +443,7 @@ export class DemoLedger {
     localStorage.removeItem(IMPORT_KEY);
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(STAFF_KEY);
+    localStorage.removeItem("slgh.demo.payout.v1");
     this.persist();
   }
 

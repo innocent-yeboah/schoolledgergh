@@ -9,6 +9,7 @@ import { demoConsoleEvents, demoConsoleSchools } from "@/lib/admin/demo-console"
 import type { SchoolConsoleRow } from "@/lib/admin/metrics";
 import type { PlatformEventRecord } from "@/lib/events/types";
 import { formatCedis, formatWhen } from "@/lib/format";
+import { payoutStatusLabel } from "@/lib/paystack/payout";
 
 type Detail = {
   school: SchoolConsoleRow;
@@ -77,6 +78,7 @@ export default function AdminSchoolDetailPage() {
           <p><strong>Staff users:</strong> {school.staffCount}</p>
           <p><strong>MoMo imports:</strong> {school.momoImports}</p>
           <p><strong>Reminders sent:</strong> {school.remindersSent}</p>
+          <p><strong>Payout:</strong> {payoutStatusLabel(school.payoutStatus)}</p>
         </dl>
       </Card>
       <Card title="Users">

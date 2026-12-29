@@ -1,4 +1,5 @@
 import { accraPaidOn } from "@/lib/paystack/money";
+import { asPayoutStatus, type PayoutStatus } from "@/lib/paystack/payout";
 import { roundMoney } from "@/lib/format";
 
 export type SchoolStatus = "active" | "pilot" | "inactive";
@@ -46,6 +47,7 @@ export type ConsoleMessageRow = {
   created_at: string;
 };
 export type ConsoleProfileRow = { id: string; created_at: string };
+export type ConsolePayoutRow = { school_id: string; status: string | null };
 
 export type SchoolConsoleRow = {
   id: string;
@@ -68,6 +70,7 @@ export type SchoolConsoleRow = {
   momoImports: number;
   remindersSent: number;
   voidsThisTerm: number;
+  payoutStatus: PayoutStatus;
   createdAt: string;
 };
 
@@ -144,6 +147,7 @@ export function summarizeConsoleSchools(input: {
   imports: ConsoleImportRow[];
   messages: ConsoleMessageRow[];
   members?: Array<{ school_id: string }>;
+  payouts?: ConsolePayoutRow[];
 }): SchoolConsoleRow[] {
   const students = new Map<string, { count: number; due: number; last: string | null }>();
   for (const student of input.students) {
@@ -184,6 +188,11 @@ export function summarizeConsoleSchools(input: {
   const staff = new Map<string, number>();
   for (const row of input.members ?? []) {
     staff.set(row.school_id, (staff.get(row.school_id) ?? 0) + 1);
+  }
+
+  const payouts = new Map<string, PayoutStatus>();
+  for (const row of input.payouts ?? []) {
+    payouts.set(row.school_id, asPayoutStatus(row.status));
   }
 
   const reminders = new Map<string, { count: number; last: string | null }>();
@@ -229,6 +238,7 @@ export function summarizeConsoleSchools(input: {
         momoImports: imports.get(school.id)?.count ?? 0,
         remindersSent: reminders.get(school.id)?.count ?? 0,
         voidsThisTerm: voids.get(school.id) ?? 0,
+        payoutStatus: payouts.get(school.id) ?? "not_set",
         createdAt: school.created_at,
       };
     })

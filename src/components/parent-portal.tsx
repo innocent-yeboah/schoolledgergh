@@ -101,11 +101,11 @@ export function ParentPortal({ token }: { token: string }) {
 
       {view.balance > 0.001 ? (
         <section className="mt-4 rounded-3xl border border-mint-200 bg-white p-5 shadow-sm">
-          <h2 className="font-display text-2xl font-semibold">Pay by MoMo</h2>
+          <h2 className="font-display text-2xl font-semibold">{view.paystackEnabled ? "Pay online" : "Pay by MoMo or cash"}</h2>
           <p className="mt-1 text-sm text-ink-400">
             {view.paystackEnabled
-              ? "Pay the full balance or a smaller amount. The payment is recorded after Mobile Money confirms it."
-              : "Paystack is not switched on for this school. Use the MoMo details below and include the payment reference."}
+              ? "Pay the full balance or a smaller amount. The money goes to the school's Paystack account, not to SchoolLedger. The payment is recorded after Paystack confirms it."
+              : "Online Paystack checkout is not available for this school. Use the MoMo or cash instructions and include the payment reference."}
           </p>
           <label className="mt-4 block text-sm font-semibold">
             Amount (GH₵)
@@ -138,6 +138,8 @@ export function ParentPortal({ token }: { token: string }) {
                     amount: payAmount,
                     schoolName: demo.schoolName,
                     missingMomoDetails: !demo.momoNumber.trim(),
+                    cashNote: `Or pay cash at ${demo.schoolName} and ask for a receipt.`,
+                    reason: "Pay by Mobile Money or cash.",
                   });
                   return;
                 }
@@ -163,7 +165,7 @@ export function ParentPortal({ token }: { token: string }) {
               }
             }}
           >
-            {pending ? "Please wait…" : "Pay by MoMo"}
+            {pending ? "Please wait…" : view.paystackEnabled ? "Pay online" : "Show payment instructions"}
           </button>
           {fallback ? <FallbackCard fallback={fallback} /> : null}
         </section>
@@ -234,7 +236,8 @@ export function ParentPortal({ token }: { token: string }) {
 function FallbackCard({ fallback }: { fallback: Extract<PortalPayResult, { kind: "fallback" }> }) {
   return (
     <div className="mt-4 rounded-2xl bg-mint-50 p-4 text-sm" data-testid="momo-fallback">
-      <p className="font-semibold">Pay {formatCedis(fallback.amount)} by Mobile Money</p>
+      <p className="font-semibold">Pay {formatCedis(fallback.amount)} by Mobile Money or cash</p>
+      {fallback.reason ? <p className="mt-2">{fallback.reason}</p> : null}
       {fallback.missingMomoDetails ? (
         <p className="mt-2">The school has not saved a MoMo number yet. Ask the bursar for the number, and include this reference:</p>
       ) : (
@@ -246,6 +249,7 @@ function FallbackCard({ fallback }: { fallback: Extract<PortalPayResult, { kind:
       )}
       <p className="mt-3">Include this reference so the bursar can match your payment:</p>
       <p className="mt-1 font-mono text-lg font-semibold">{fallback.payRef}</p>
+      {fallback.cashNote ? <p className="mt-3">{fallback.cashNote}</p> : null}
     </div>
   );
 }

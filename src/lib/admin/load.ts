@@ -56,7 +56,7 @@ export function mapEvent(row: {
 }
 
 export async function loadConsoleDataset(service: Service): Promise<ConsoleDataset> {
-  const [schools, students, payments, imports, messages, members, profiles, events] = await Promise.all([
+  const [schools, students, payments, imports, messages, members, profiles, events, payouts] = await Promise.all([
     service.from("schools").select("id, user_id, name, admin_name, phone, email, address, term, academic_year, created_at, updated_at, plan, account_status").order("name"),
     service.from("students").select("school_id, archived_at, term_fee, updated_at, created_at"),
     service.from("payments").select("school_id, amount, term, academic_year, status, paid_on, created_at, voided_at"),
@@ -65,8 +65,9 @@ export async function loadConsoleDataset(service: Service): Promise<ConsoleDatas
     service.from("school_members").select("school_id, user_id, role, full_name, email"),
     service.from("profiles").select("id, created_at"),
     service.from("platform_events").select("id, occurred_at, event_type, actor_user_id, actor_email, school_id, school_name, summary, metadata, source").order("occurred_at", { ascending: false }).limit(500),
+    service.from("school_payouts").select("school_id, status"),
   ]);
-  const failure = schools.error || students.error || payments.error || imports.error || messages.error || members.error || profiles.error || events.error;
+  const failure = schools.error || students.error || payments.error || imports.error || messages.error || members.error || profiles.error || events.error || payouts.error;
   if (failure) throw new Error(failure.message);
 
   const summarized = summarizeConsoleSchools({
@@ -76,6 +77,7 @@ export async function loadConsoleDataset(service: Service): Promise<ConsoleDatas
     imports: (imports.data ?? []) as ConsoleImportRow[],
     messages: (messages.data ?? []) as ConsoleMessageRow[],
     members: (members.data ?? []) as Array<{ school_id: string }>,
+    payouts: (payouts.data ?? []) as Array<{ school_id: string; status: string | null }>,
   });
 
   return {
