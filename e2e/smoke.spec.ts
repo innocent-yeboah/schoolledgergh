@@ -98,6 +98,13 @@ test("responses send security headers", async ({ request }) => {
   expect(response.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
 });
 
+test("defaulters and MoMo import stay behind sign-in", async ({ page }) => {
+  await page.goto("/app/defaulters");
+  await expect(page).toHaveURL(/\/login\/?$/);
+  await page.goto("/app/momo");
+  await expect(page).toHaveURL(/\/login\/?$/);
+});
+
 test("pages are noindex and robots.txt still allows the crawl", async ({ page, request }) => {
   const login = await request.get("/login");
   expect(login.ok()).toBe(true);

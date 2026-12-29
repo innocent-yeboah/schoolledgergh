@@ -1,0 +1,8 @@
+export const SAMPLE_MTN_STATEMENT = `MTN MoMo Ghana - SYNTHETIC EXAMPLE
+Date & Time,Payment Type,To/From,Account Name,Amount,Fees,Tax,Balance,Transaction ID,Reference
+12/12/2026 09:14,MOMO USER,0202002200,Yaa Owusu,+250.00,0.00,0.00,1250.00,SYN-FEE-AMA,Ama Owusu S-AMA Basic 2
+12/12/2026 10:02,MOMO USER,0555003300,Kwame Boateng,+300.00,0.00,0.00,1550.00,SYN-FEE-ESI,Esi Boateng fees
+12/12/2026 11:40,MOMO USER,0501239876,Efua Asare,+200.00,0.00,0.00,1750.00,SYN-FEE-KOF,Kofi Asare part payment
+12/12/2026 13:05,CASH OUT,0240000003,Adom Agent,-150.00,3.00,0.00,1597.00,SYN-FEE-OUT,Cash withdrawal
+12/12/2026 16:22,MOMO USER,0244001100,Akua Mensah,+400.00,0.00,0.00,1997.00,SL-DEMO-KOJO,Already recorded Kojo
+`;

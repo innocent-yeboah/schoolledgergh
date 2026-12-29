@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button, Card, EmptyState, Field, Modal, SelectInput, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
@@ -44,6 +45,9 @@ function FeesPage() {
 
   return (
     <div className="grid gap-4">
+      <Link href="/app/momo" className="rounded-2xl border border-mint-200 bg-white p-4 text-sm font-semibold text-forest-800 shadow-sm">
+        Import a MoMo statement and match incoming payments
+      </Link>
       <Card title="Record fee payment">
         <form
           onSubmit={async (event) => {
