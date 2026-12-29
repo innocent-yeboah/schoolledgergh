@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { BrandLockup, BrandLogo } from "@/components/brand-logo";
 import { Icon } from "@/components/icons";
 import { RouteStatus } from "@/components/route-status";
 import { Button, Notice } from "@/components/ui";
@@ -28,8 +29,8 @@ export function SchoolShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-mint-50">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col bg-forest-900 text-white md:flex">
         <div className="border-b border-white/10 px-5 py-6">
-          <p className="font-display text-xl font-semibold">SchoolLedger</p>
-          <p className="mt-1 text-sm text-white/70">{ledger.school?.name || "Your school"}</p>
+          <BrandLockup size={36} name="SchoolLedger GH" nameClassName="font-display text-lg font-semibold text-white" />
+          <p className="mt-3 text-sm text-white/70">{ledger.school?.name || "Your school"}</p>
           <p className="mt-2 font-mono text-xs text-white/60">{period}</p>
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-3 text-white">
@@ -47,9 +48,12 @@ export function SchoolShell({ children }: { children: React.ReactNode }) {
       </aside>
       <div className="md:pl-60">
         <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-mint-200 bg-white/95 px-4 py-3 backdrop-blur">
-          <div className="min-w-0">
-            <p className="truncate font-display text-lg font-semibold">{ledger.school?.name || "SchoolLedger GH"}</p>
-            <p className="truncate text-sm text-ink-400">{period}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandLogo size={28} />
+            <div className="min-w-0">
+              <p className="font-display text-base leading-tight font-semibold sm:text-lg">{ledger.school?.name || "SchoolLedger GH"}</p>
+              <p className="truncate text-sm text-ink-400">{period}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {ledger.mode === "demo" ? <span className="rounded-full bg-gold-100 px-3 py-1 text-xs font-bold text-gold-600">Demo</span> : null}

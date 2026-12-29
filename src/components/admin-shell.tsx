@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandLockup, BrandLogo } from "@/components/brand-logo";
 import { Icon } from "@/components/icons";
 import { RouteStatus } from "@/components/route-status";
 import { Notice } from "@/components/ui";
@@ -21,8 +22,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-mint-50 md:pl-60">
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col bg-forest-950 text-white md:flex">
         <div className="px-5 py-6">
-          <p className="font-display text-xl">SchoolLedger</p>
-          <p className="mt-1 text-xs tracking-widest text-gold-100 uppercase">Owner console</p>
+          <BrandLockup size={36} name="SchoolLedger GH" nameClassName="font-display text-lg font-semibold text-white" />
+          <p className="mt-2 text-xs tracking-widest text-gold-100 uppercase">Owner console</p>
         </div>
         <nav className="flex flex-col gap-1 p-3">
           {links.map((link) => (
@@ -45,9 +46,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </nav>
       </aside>
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-mint-200 bg-white px-4 py-3">
-        <div>
-          <p className="font-display text-lg font-semibold">Platform</p>
-          <p className="text-sm text-ink-400">{admin.mode === "demo" ? "Demo data on this device" : "Server-side school access"}</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BrandLogo size={28} />
+          <div className="min-w-0">
+            <p className="font-display text-lg font-semibold">Platform</p>
+            <p className="text-sm text-ink-400">{admin.mode === "demo" ? "Demo data on this device" : "Server-side school access"}</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {admin.hasSchool ? (

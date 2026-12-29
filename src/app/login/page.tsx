@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { BrandLogo } from "@/components/brand-logo";
 import { GyeNyame, KenteTexture, LineIcon, WhatsAppIcon, iconPath } from "@/components/login-art";
 import { PwaRegister } from "@/components/pwa";
 import { suggestedAcademicPeriod } from "@/lib/academic";
@@ -265,9 +266,7 @@ function LoginScreen({ linkError }: { linkError: string }) {
           <div>
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 font-display text-lg text-white ring-1 ring-gold-500/80">
-                  SL
-                </span>
+                <BrandLogo size={40} />
                 <span>
                   <p className="font-display text-xl leading-none text-white">SchoolLedger GH</p>
                   <p className="mt-1 text-[11px] font-semibold tracking-[0.16em] text-gold-500 uppercase">School fees for Ghana</p>

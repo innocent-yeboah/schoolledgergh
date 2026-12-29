@@ -1,4 +1,4 @@
-const CACHE = "schoolledger-shell-v1";
+const CACHE = "schoolledger-shell-v2";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -6,6 +6,8 @@ const PRECACHE = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
+  "/brand/logo-64.png",
+  "/brand/logo-192.png",
 ];
 
 self.addEventListener("install", (event) => {

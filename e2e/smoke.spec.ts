@@ -5,6 +5,7 @@ test("opening the app shows login and not the demo school", async ({ page }) => 
   await expect(page).toHaveURL(/\/login\/?$/);
   await expect(page.getByRole("heading", { name: "School fees, collected and tracked, without the stress." })).toBeVisible();
   await expect(page.getByText("SchoolLedger GH").first()).toBeVisible();
+  await expect(page.locator('img[src="/brand/logo-192.png"]').first()).toBeVisible();
   await expect(page.getByRole("tab", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByText("Bright Future Academy")).toHaveCount(0);

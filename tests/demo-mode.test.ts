@@ -85,6 +85,8 @@ describe("production demo mode", () => {
 
     const login = renderToStaticMarkup(createElement(LoginPage));
     expect(login).toContain("SchoolLedger GH");
+    expect(login).toContain("/brand/logo-192.png");
+    expect(login).not.toContain(">SL<");
     expect(login).toContain("School fees, collected and tracked,");
     expect(login).not.toContain("Try the school demo");
     expect(login).not.toContain("Bright Future Academy");
