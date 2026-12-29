@@ -9,6 +9,13 @@ import { downloadCsv } from "@/lib/csv";
 import { DEFAULT_TPL_PAYMENT, PAYMENT_METHODS, annotatePayments, fillTemplate, paymentTemplateVars, studentName } from "@/lib/domain";
 import { createTxnId, formatCedis, formatDate, todayISO } from "@/lib/format";
 import { whatsAppLink } from "@/lib/phone";
+import type { SchoolMember } from "@/lib/staff/roles";
+
+function staffName(members: SchoolMember[], userId: string | null | undefined): string {
+  if (!userId) return "Staff";
+  const member = members.find((item) => item.userId === userId);
+  return member?.fullName || member?.email || "Staff";
+}
 
 export default function FeesRoute() {
   return (
@@ -45,9 +52,14 @@ function FeesPage() {
 
   return (
     <div className="grid gap-4">
+      {ledger.canWrite ? (
       <Link href="/app/momo" className="rounded-2xl border border-mint-200 bg-white p-4 text-sm font-semibold text-forest-800 shadow-sm">
         Import a MoMo statement and match incoming payments
       </Link>
+      ) : (
+        <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm text-ink-700">Viewer login: you can review and export payments, but you cannot record or void them.</p>
+      )}
+      {ledger.canWrite ? (
       <Card title="Record fee payment">
         <form
           onSubmit={async (event) => {
@@ -113,6 +125,7 @@ function FeesPage() {
           <Button type="submit" className="w-full">Record payment</Button>
         </form>
       </Card>
+      ) : null}
       <Card title="Receipt preview">
         {student && parsedAmount > 0 && ledger.school && balanceAfter != null ? (
           <div className="rounded-xl border border-dashed border-mint-200 p-4 text-center">
@@ -150,12 +163,13 @@ function FeesPage() {
                       <p className="font-mono text-xs text-ink-400">{payment.txnId}</p>
                       {payment.notes ? <p className="text-sm">{payment.notes}</p> : null}
                       {voided ? <p className="mt-1 text-sm text-clay-700">Void: {payment.voidReason || "No reason recorded"}</p> : null}
+                      <p className="text-xs text-ink-400">Recorded by {staffName(ledger.members, payment.recordedBy)}{voided && payment.voidedBy ? ` · Voided by ${staffName(ledger.members, payment.voidedBy)}` : ""}</p>
                     </div>
                     <div className="text-right">
                       {voided ? <p className="mb-1 inline-flex rounded-full bg-clay-100 px-2.5 py-1 font-mono text-[11px] font-bold text-clay-700">Void</p> : null}
                       <p className={`font-semibold ${voided ? "text-ink-400 line-through" : "text-forest-800"}`}>{formatCedis(payment.amount)}</p>
                       <p className="text-xs text-ink-400">{payment.balanceAfter == null ? "—" : formatCedis(payment.balanceAfter)}</p>
-                      {!voided ? (
+                      {!voided && ledger.canWrite ? (
                         <button type="button" className="mt-2 text-sm font-semibold text-clay-700" onClick={() => { setVoiding(payment); setVoidReason(""); setVoidError(""); }}>
                           Void payment
                         </button>

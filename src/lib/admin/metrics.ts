@@ -143,6 +143,7 @@ export function summarizeConsoleSchools(input: {
   payments: ConsolePaymentRow[];
   imports: ConsoleImportRow[];
   messages: ConsoleMessageRow[];
+  members?: Array<{ school_id: string }>;
 }): SchoolConsoleRow[] {
   const students = new Map<string, { count: number; due: number; last: string | null }>();
   for (const student of input.students) {
@@ -178,6 +179,11 @@ export function summarizeConsoleSchools(input: {
     current.count += 1;
     current.last = later(current.last, row.created_at);
     imports.set(row.school_id, current);
+  }
+
+  const staff = new Map<string, number>();
+  for (const row of input.members ?? []) {
+    staff.set(row.school_id, (staff.get(row.school_id) ?? 0) + 1);
   }
 
   const reminders = new Map<string, { count: number; last: string | null }>();
@@ -219,7 +225,7 @@ export function summarizeConsoleSchools(input: {
         feesCollected,
         collectionRate: feesDue > 0 ? roundMoney((feesCollected / feesDue) * 100) : 0,
         lastActivityAt,
-        staffCount: 1,
+        staffCount: staff.get(school.id) ?? 1,
         momoImports: imports.get(school.id)?.count ?? 0,
         remindersSent: reminders.get(school.id)?.count ?? 0,
         voidsThisTerm: voids.get(school.id) ?? 0,

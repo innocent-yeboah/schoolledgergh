@@ -80,6 +80,14 @@ export default function MomoReconcilePage() {
     }
   }
 
+  if (!ledger.canWrite) {
+    return (
+      <Card title="Import MoMo statement">
+        <p className="text-sm text-ink-700">This login can view payments, but cannot import a MoMo statement.</p>
+      </Card>
+    );
+  }
+
   return (
     <div className="grid gap-4">
       <Card title="Import MoMo statement">

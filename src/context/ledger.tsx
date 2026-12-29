@@ -14,6 +14,7 @@ import type { StatementProvider } from "@/lib/momo/parse";
 import { RouteStatus } from "@/components/route-status";
 import { errorMessage, isNetworkError } from "@/lib/format";
 import { readAppMode, writeAppMode } from "@/lib/mode";
+import { canEditSettings, canManageStaff, canWriteLedger, staffWriteBlock, type SchoolMember, type SchoolRole } from "@/lib/staff/roles";
 import { createClient } from "@/lib/supabase/client";
 import { publicSupabaseConfig } from "@/lib/supabase/env";
 import type { LedgerSnapshot, NewMessageInput, NewPaymentInput, NewSchoolInput, NewStudentInput, PaymentRecord, SchoolProfile } from "@/lib/types";
@@ -30,6 +31,11 @@ type LedgerContextValue = {
   dismissNotice: () => void;
   report: (text: string, type?: Notice["type"]) => void;
   school: SchoolProfile | null;
+  role: SchoolRole;
+  members: SchoolMember[];
+  canWrite: boolean;
+  canManageStaff: boolean;
+  canEditSettings: boolean;
   students: ReturnType<typeof buildStudentViews>;
   payments: LedgerSnapshot["payments"];
   feeding: LedgerSnapshot["feeding"];
@@ -52,6 +58,8 @@ type LedgerContextValue = {
     provider: StatementProvider;
     decisions: ImportDecision[];
   }) => Promise<ImportPostResult>;
+  importStudents: (input: { fileName: string; rows: Array<Record<string, unknown>> }) => Promise<{ createdCount: number; skippedCount: number; duplicateCount: number }>;
+  setDemoRole: (role: SchoolRole) => void;
   resetDemo: () => void;
   signOut: () => Promise<void>;
 };
@@ -72,6 +80,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [role, setRole] = useState<SchoolRole>("owner");
+  const [members, setMembers] = useState<SchoolMember[]>([]);
 
   const notify = useCallback((text: string, type: Notice["type"] = "ok") => {
     setNotice({ type, text });
@@ -108,6 +118,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const applyLive = useCallback(async (live: LiveLedger) => {
     const loaded = await live.load();
     setSnapshot(loaded.snapshot);
+    setRole(loaded.role);
+    setMembers(loaded.members);
     writeLedgerCache(loaded.userId, loaded.snapshot);
     setUsingCache(false);
     setLoadError(null);
@@ -122,6 +134,8 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       setMode("demo");
       setPlatformAdmin(false);
       setSnapshot(demo.load());
+      setRole(demo.role());
+      setMembers(demo.members());
       setUsingCache(false);
       setLoadError(null);
       setReady(true);
@@ -201,6 +215,12 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     if (mode === "live" && typeof navigator !== "undefined" && !navigator.onLine) {
       throw new Error("You are offline. This change was not saved.");
     }
+    const blocked = staffWriteBlock(role);
+    if (blocked) throw new Error(blocked);
+  }
+
+  function assertOwner() {
+    if (!canEditSettings(role)) throw new Error("Only the owner can change school settings.");
   }
 
   async function afterDemo(message: string) {
@@ -235,6 +255,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       dismissNotice: () => setNotice(null),
       report: notify,
       school: snapshot.school,
+      role,
+      members,
+      canWrite: canWriteLedger(role),
+      canManageStaff: canManageStaff(role),
+      canEditSettings: canEditSettings(role),
       students,
       payments: snapshot.payments,
       feeding: snapshot.feeding,
@@ -261,6 +286,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         if (!snapshot.school) throw new Error("Create the school first.");
         const next = { ...snapshot.school, ...patch };
         assertWritable();
+        assertOwner();
         assertAcademicPeriod(next.term, next.academicYear);
         try {
           if (mode === "demo") {
@@ -556,6 +582,39 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         }
         return { posted, skipped, alreadyRecorded, errors };
       },
+      async importStudents(input) {
+        if (!snapshot.school) throw new Error("Create the school first.");
+        assertWritable();
+        try {
+          if (mode === "demo") {
+            const result = demoRef.current!.importStudents(input.rows);
+            await afterDemo(`Imported ${result.createdCount} student${result.createdCount === 1 ? "" : "s"}.`);
+            return result;
+          }
+          const response = await fetch("/api/students/import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+          });
+          const body = (await response.json()) as { error?: string; createdCount?: number; skippedCount?: number; duplicateCount?: number };
+          if (!response.ok) throw new Error(body.error || "The students could not be imported.");
+          await afterLive(`Imported ${body.createdCount ?? 0} student${body.createdCount === 1 ? "" : "s"}.`);
+          return {
+            createdCount: body.createdCount ?? 0,
+            skippedCount: body.skippedCount ?? 0,
+            duplicateCount: body.duplicateCount ?? 0,
+          };
+        } catch (error) {
+          notify(errorMessage(error), "err");
+          throw error;
+        }
+      },
+      setDemoRole(nextRole) {
+        if (mode !== "demo") return;
+        demoRef.current?.setRole(nextRole);
+        setRole(nextRole);
+        setMembers(demoRef.current?.members() ?? []);
+      },
       resetDemo() {
         if (mode !== "demo") return;
         demoRef.current?.reset();
@@ -580,7 +639,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     };
     // The callbacks close over the latest snapshot on each render via useMemo deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applyLive, mode, notice, offline, platformAdmin, ready, refresh, router, snapshot, usingCache, notify]);
+  }, [applyLive, members, mode, notice, offline, platformAdmin, ready, refresh, role, router, snapshot, usingCache, notify]);
 
   return (
     <LedgerContext.Provider value={value}>

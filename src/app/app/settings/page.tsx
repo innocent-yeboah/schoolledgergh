@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button, Card, Field, SelectInput, TextArea, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
 import { CLASSES, DEFAULT_CLASS_FEES, TEMPLATE_VARIABLES } from "@/lib/domain";
@@ -25,6 +26,13 @@ export default function SettingsPage() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      {!ledger.canEditSettings ? <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm text-ink-700 lg:col-span-2">Only the owner can change school settings. You can still sign out from Support.</p> : null}
+      {ledger.canManageStaff ? (
+        <Card title="Staff">
+          <p className="mb-3 text-sm text-ink-700">Invite a bursar or viewer so the school does not share one login.</p>
+          <Link href="/app/staff" className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white">Manage staff</Link>
+        </Card>
+      ) : null}
       <Card title="Academic period">
         <p className="mb-3 text-sm text-ink-700">Reminders, the dashboard, and receipts use the period saved here.</p>
         <PeriodForm />
@@ -98,7 +106,7 @@ function PeriodForm() {
         </SelectInput>
       </Field>
       <Field label="Academic year"><TextInput value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} required /></Field>
-      <Button type="submit">Save period</Button>
+      {ledger.canEditSettings ? <Button type="submit">Save period</Button> : null}
     </form>
   );
 }
@@ -131,7 +139,7 @@ function SchoolForm() {
       <Field label="Email"><TextInput type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
       <Field label="Motto"><TextInput value={form.motto} onChange={(event) => setForm({ ...form, motto: event.target.value })} /></Field>
       <Field label="Daily feeding fee (GH₵)"><TextInput inputMode="decimal" value={form.feedingFee} onChange={(event) => setForm({ ...form, feedingFee: event.target.value })} /></Field>
-      <Button type="submit">Save school info</Button>
+      {ledger.canEditSettings ? <Button type="submit">Save school info</Button> : null}
     </form>
   );
 }
@@ -154,7 +162,7 @@ function MomoForm() {
     >
       <Field label="MoMo number"><TextInput value={momoNumber} onChange={(event) => setMomoNumber(event.target.value)} placeholder="0244123456" /></Field>
       <Field label="Merchant or account name"><TextInput value={momoMerchantName} onChange={(event) => setMomoMerchantName(event.target.value)} placeholder={school.name} /></Field>
-      <Button type="submit">Save MoMo details</Button>
+      {ledger.canEditSettings ? <Button type="submit">Save MoMo details</Button> : null}
     </form>
   );
 }
@@ -183,7 +191,7 @@ function ClassFees() {
           </label>
         ))}
       </div>
-      <Button type="submit" className="mt-3">Save class fees</Button>
+      {ledger.canEditSettings ? <Button type="submit" className="mt-3">Save class fees</Button> : null}
     </form>
   );
 }
@@ -206,7 +214,7 @@ function TemplateForm() {
     >
       <Field label="Payment confirmed"><TextArea rows={8} value={tplPayment} onChange={(event) => setTplPayment(event.target.value)} /></Field>
       <Field label="Fee reminder"><TextArea rows={6} value={tplReminder} onChange={(event) => setTplReminder(event.target.value)} /></Field>
-      <Button type="submit">Save templates</Button>
+      {ledger.canEditSettings ? <Button type="submit">Save templates</Button> : null}
     </form>
   );
 }

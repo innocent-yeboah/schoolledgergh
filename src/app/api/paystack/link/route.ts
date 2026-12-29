@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { studentName } from "@/lib/domain";
 import { paymentLinkForStudent } from "@/lib/paystack/issue";
 import { paystackMode, readPaystackEnv } from "@/lib/paystack/adapter";
+import { requireWriter } from "@/lib/staff/membership";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -34,7 +35,14 @@ export async function POST(request: Request) {
   const studentId = typeof body?.studentId === "string" ? body.studentId : "";
   if (!studentId) return NextResponse.json({ error: "Choose a student. Nothing was charged." }, { status: 400 });
 
-  const schoolResult = await supabase.from("schools").select("id, email, term, academic_year").eq("user_id", auth.user.id).maybeSingle();
+  let membership;
+  try {
+    membership = await requireWriter(supabase, auth.user.id);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Create your school before creating a payment link." }, { status: 403 });
+  }
+
+  const schoolResult = await supabase.from("schools").select("id, email, term, academic_year").eq("id", membership.schoolId).maybeSingle();
   if (schoolResult.error) return NextResponse.json({ error: schoolResult.error.message }, { status: 500 });
   if (!schoolResult.data) return NextResponse.json({ error: "Create your school before creating a payment link." }, { status: 400 });
 
@@ -42,7 +50,7 @@ export async function POST(request: Request) {
     .from("students")
     .select("id, first_name, last_name, parent_email, term_fee, archived_at")
     .eq("id", studentId)
-    .eq("user_id", auth.user.id)
+    .eq("school_id", membership.schoolId)
     .maybeSingle();
   if (studentResult.error) return NextResponse.json({ error: studentResult.error.message }, { status: 500 });
   if (!studentResult.data) return NextResponse.json({ error: "That student is not on your roll." }, { status: 404 });
@@ -54,7 +62,7 @@ export async function POST(request: Request) {
     .from("payments")
     .select("amount, term, academic_year, status")
     .eq("student_id", studentId)
-    .eq("user_id", auth.user.id)
+    .eq("school_id", membership.schoolId)
     .eq("term", schoolResult.data.term)
     .eq("academic_year", schoolResult.data.academic_year)
     .eq("status", "recorded");

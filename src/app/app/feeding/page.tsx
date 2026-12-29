@@ -17,6 +17,7 @@ export default function FeedingPage() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
+        {ledger.canWrite ? (
         <Button
           type="button"
           onClick={() => {
@@ -25,6 +26,7 @@ export default function FeedingPage() {
         >
           Mark all paid today
         </Button>
+        ) : <p className="text-sm text-ink-700">Viewer login: feeding marks are read-only.</p>}
         <p className="text-sm text-ink-400">Today: {formatDate(today)}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -46,7 +48,7 @@ export default function FeedingPage() {
               <div className="flex items-center gap-2">
                 <StatusBadge status={paid ? "paid" : "owing"} />
                 {paid ? <span className="text-sm text-ink-400">Done</span> : (
-                  <Button type="button" onClick={() => void ledger.markFeeding(student.id, today)}>Mark paid</Button>
+                  ledger.canWrite ? <Button type="button" onClick={() => void ledger.markFeeding(student.id, today)}>Mark paid</Button> : null
                 )}
               </div>
             </article>

@@ -46,7 +46,7 @@ export async function paymentLinkForStudent(
     .from("payment_links")
     .select("reference, authorization_url, amount")
     .eq("student_id", input.studentId)
-    .eq("user_id", input.userId)
+    .eq("school_id", input.schoolId)
     .eq("status", "pending")
     .order("created_at", { ascending: false })
     .limit(5);

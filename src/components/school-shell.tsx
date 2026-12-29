@@ -37,6 +37,7 @@ export function SchoolShell({ children }: { children: React.ReactNode }) {
             <NavLink key={link.href} {...link} active={isActive(pathname, link.href)} />
           ))}
           <NavLink href="/app/settings" label="Settings" icon="settings" active={pathname === "/app/settings"} />
+          {ledger.canManageStaff ? <NavLink href="/app/staff" label="Staff" icon="settings" active={pathname.startsWith("/app/staff")} /> : null}
           {ledger.platformAdmin ? (
             <Link href="/admin" className="mt-2 flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-gold-100">
               Owner console

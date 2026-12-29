@@ -62,6 +62,7 @@ export type PaymentRecord = {
   voidReason: string;
   voidedAt: string | null;
   voidedBy: string | null;
+  recordedBy?: string | null;
 };
 
 export type FeedingRecord = {

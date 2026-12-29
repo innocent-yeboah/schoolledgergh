@@ -3,6 +3,7 @@ import { studentName } from "@/lib/domain";
 import { paymentLinkForStudent } from "@/lib/paystack/issue";
 import { deliverSms } from "@/lib/sms/deliver";
 import { SMS_MAX_LENGTH } from "@/lib/sms/reminders";
+import { requireWriter } from "@/lib/staff/membership";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 export async function POST(request: Request) {
@@ -35,14 +36,21 @@ export async function POST(request: Request) {
     );
   }
 
-  const schoolResult = await supabase.from("schools").select("id, name, phone, email, term, academic_year").eq("user_id", auth.user.id).maybeSingle();
+  let membership;
+  try {
+    membership = await requireWriter(supabase, auth.user.id);
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Create your school before sending SMS." }, { status: 403 });
+  }
+
+  const schoolResult = await supabase.from("schools").select("id, name, phone, email, term, academic_year").eq("id", membership.schoolId).maybeSingle();
   if (schoolResult.error) return NextResponse.json({ error: schoolResult.error.message }, { status: 500 });
   if (!schoolResult.data) return NextResponse.json({ error: "Create your school before sending SMS." }, { status: 400 });
 
   const studentQuery = supabase
     .from("students")
     .select("id, first_name, last_name, parent_name, parent_phone, parent_email, term_fee, class_name, archived_at")
-    .eq("user_id", auth.user.id)
+    .eq("school_id", membership.schoolId)
     .is("archived_at", null);
   const studentResult = audience === "owing" ? await studentQuery.limit(300) : await studentQuery.in("id", studentIds);
   if (studentResult.error) return NextResponse.json({ error: studentResult.error.message }, { status: 500 });
@@ -51,7 +59,7 @@ export async function POST(request: Request) {
   const paymentQuery = supabase
     .from("payments")
     .select("student_id, amount, term, academic_year, status")
-    .eq("user_id", auth.user.id)
+    .eq("school_id", membership.schoolId)
     .eq("term", school.term)
     .eq("academic_year", school.academic_year)
     .eq("status", "recorded");

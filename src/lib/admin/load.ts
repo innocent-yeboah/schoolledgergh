@@ -56,16 +56,17 @@ export function mapEvent(row: {
 }
 
 export async function loadConsoleDataset(service: Service): Promise<ConsoleDataset> {
-  const [schools, students, payments, imports, messages, profiles, events] = await Promise.all([
+  const [schools, students, payments, imports, messages, members, profiles, events] = await Promise.all([
     service.from("schools").select("id, user_id, name, admin_name, phone, email, address, term, academic_year, created_at, updated_at, plan, account_status").order("name"),
     service.from("students").select("school_id, archived_at, term_fee, updated_at, created_at"),
     service.from("payments").select("school_id, amount, term, academic_year, status, paid_on, created_at, voided_at"),
     service.from("statement_imports").select("school_id, created_at"),
     service.from("message_log").select("school_id, message_type, created_at"),
+    service.from("school_members").select("school_id, user_id, role, full_name, email"),
     service.from("profiles").select("id, created_at"),
     service.from("platform_events").select("id, occurred_at, event_type, actor_user_id, actor_email, school_id, school_name, summary, metadata, source").order("occurred_at", { ascending: false }).limit(500),
   ]);
-  const failure = schools.error || students.error || payments.error || imports.error || messages.error || profiles.error || events.error;
+  const failure = schools.error || students.error || payments.error || imports.error || messages.error || members.error || profiles.error || events.error;
   if (failure) throw new Error(failure.message);
 
   const summarized = summarizeConsoleSchools({
@@ -74,6 +75,7 @@ export async function loadConsoleDataset(service: Service): Promise<ConsoleDatas
     payments: (payments.data ?? []) as ConsolePaymentRow[],
     imports: (imports.data ?? []) as ConsoleImportRow[],
     messages: (messages.data ?? []) as ConsoleMessageRow[],
+    members: (members.data ?? []) as Array<{ school_id: string }>,
   });
 
   return {
@@ -98,19 +100,27 @@ export async function loadSchoolDetail(service: Service, schoolId: string) {
   const dataset = await loadConsoleDataset(service);
   const school = dataset.schools.find((row) => row.id === schoolId);
   if (!school) return null;
-  const users = await service.from("profiles").select("id, full_name, phone, created_at").eq("id", school.userId).maybeSingle();
-  if (users.error) throw new Error(users.error.message);
+  const members = await service.from("school_members").select("user_id, role, full_name, email, created_at").eq("school_id", schoolId).order("created_at");
+  if (members.error) throw new Error(members.error.message);
   const recent = dataset.events.filter((event) => event.schoolId === schoolId).slice(0, 20);
+  const users = (members.data ?? []).map((row) => ({
+    id: row.user_id as string,
+    name: (row.full_name as string) || school.adminName || "Staff",
+    phone: school.phone,
+    email: (row.email as string) || school.email,
+    role: row.role === "owner" ? "Owner / Head" : row.role === "bursar" ? "Bursar" : "Viewer / Accountant",
+    createdAt: (row.created_at as string) ?? school.createdAt,
+  }));
   return {
     school,
-    users: [
+    users: users.length ? users : [
       {
         id: school.userId,
-        name: users.data?.full_name || school.adminName || "School admin",
-        phone: users.data?.phone || school.phone,
+        name: school.adminName || "School admin",
+        phone: school.phone,
         email: school.email,
-        role: "School admin",
-        createdAt: users.data?.created_at ?? school.createdAt,
+        role: "Owner / Head",
+        createdAt: school.createdAt,
       },
     ],
     recent,

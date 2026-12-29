@@ -50,7 +50,7 @@ export async function issuePortalLink(
     .from("parent_portal_links")
     .insert({
       school_id: student.data.school_id,
-      user_id: student.data.user_id,
+      user_id: (await supabase.auth.getUser()).data.user?.id ?? student.data.user_id,
       student_id: input.studentId,
       token_hash: hashPortalToken(token),
     })
