@@ -90,7 +90,12 @@ function scoreStudent(credit: StatementCredit, student: StudentView, all: Studen
   const last = normalize(student.lastName);
   const parent = normalize(student.parentName);
   const className = normalize(student.className);
+  const payRef = normalize(student.portalPayRef ?? "");
 
+  if (payRef && haystack.includes(payRef)) {
+    score += 90;
+    reasons.push(`Reference contains the parent payment reference ${student.portalPayRef}`);
+  }
   if (id && haystack.includes(id)) {
     score += 80;
     reasons.push(`Reference contains student ID ${student.id}`);

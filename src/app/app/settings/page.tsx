@@ -32,6 +32,10 @@ export default function SettingsPage() {
       <Card title="School information">
         <SchoolForm />
       </Card>
+      <Card title="Parent MoMo pay-in">
+        <p className="mb-3 text-sm text-ink-700">Parents see these details on their fee page when Paystack is not configured. Ask them to include the student payment reference.</p>
+        <MomoForm />
+      </Card>
       <Card title="Class fees (GH₵ per term)">
         <ClassFees />
       </Card>
@@ -128,6 +132,29 @@ function SchoolForm() {
       <Field label="Motto"><TextInput value={form.motto} onChange={(event) => setForm({ ...form, motto: event.target.value })} /></Field>
       <Field label="Daily feeding fee (GH₵)"><TextInput inputMode="decimal" value={form.feedingFee} onChange={(event) => setForm({ ...form, feedingFee: event.target.value })} /></Field>
       <Button type="submit">Save school info</Button>
+    </form>
+  );
+}
+
+function MomoForm() {
+  const ledger = useLedger();
+  const school = ledger.school!;
+  const [momoNumber, setMomoNumber] = useState(school.momoNumber);
+  const [momoMerchantName, setMomoMerchantName] = useState(school.momoMerchantName);
+  return (
+    <form
+      onSubmit={async (event) => {
+        event.preventDefault();
+        try {
+          await ledger.saveSchool({ momoNumber, momoMerchantName });
+        } catch {
+          // Banner shows the error.
+        }
+      }}
+    >
+      <Field label="MoMo number"><TextInput value={momoNumber} onChange={(event) => setMomoNumber(event.target.value)} placeholder="0244123456" /></Field>
+      <Field label="Merchant or account name"><TextInput value={momoMerchantName} onChange={(event) => setMomoMerchantName(event.target.value)} placeholder={school.name} /></Field>
+      <Button type="submit">Save MoMo details</Button>
     </form>
   );
 }

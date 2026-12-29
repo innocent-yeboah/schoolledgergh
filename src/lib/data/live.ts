@@ -45,6 +45,8 @@ type SchoolRow = {
   class_fees: unknown;
   tpl_payment: string;
   tpl_reminder: string;
+  momo_number?: string;
+  momo_merchant_name?: string;
 };
 
 type StudentRow = {
@@ -59,6 +61,7 @@ type StudentRow = {
   parent_email: string;
   term_fee: number | string;
   archived_at: string | null;
+  portal_pay_ref?: string;
 };
 
 type PaymentRow = {
@@ -448,6 +451,8 @@ function mapSchool(row: SchoolRow): SchoolProfile {
     classFees: asFeeMap(row.class_fees),
     tplPayment: row.tpl_payment?.trim() ? row.tpl_payment : DEFAULT_TPL_PAYMENT,
     tplReminder: row.tpl_reminder?.trim() ? row.tpl_reminder : DEFAULT_TPL_REMINDER,
+    momoNumber: row.momo_number ?? "",
+    momoMerchantName: row.momo_merchant_name ?? "",
   };
 }
 
@@ -465,6 +470,8 @@ function schoolToRow(school: SchoolProfile) {
     class_fees: school.classFees,
     tpl_payment: school.tplPayment,
     tpl_reminder: school.tplReminder,
+    momo_number: school.momoNumber.trim(),
+    momo_merchant_name: school.momoMerchantName.trim(),
   };
 }
 
@@ -481,6 +488,7 @@ function mapStudent(row: StudentRow): StudentRecord {
     parentEmail: row.parent_email ?? "",
     termFee: Number(row.term_fee) || 0,
     archivedAt: row.archived_at ?? null,
+    portalPayRef: row.portal_pay_ref ?? "",
   };
 }
 

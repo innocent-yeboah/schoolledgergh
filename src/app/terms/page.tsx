@@ -29,7 +29,7 @@ export default function TermsPage() {
       </LegalSection>
       <LegalSection title="Reminders and checkouts">
         <p>
-          The bursar can send fee reminders by WhatsApp and SMS. SchoolLedger GH does not promise unattended, scheduled SMS. A Paystack link, when that checkout is enabled, is an extra way for a parent to pay. ApexStack Systems is not the school’s bank.
+          The bursar can send fee reminders by WhatsApp and SMS, and can send a parent a private fee-page link. SchoolLedger GH does not promise unattended, scheduled SMS. A Paystack link, when that checkout is enabled, is an extra way for a parent to pay. When Paystack is not configured, the fee page shows the school’s MoMo details and a payment reference. ApexStack Systems is not the school’s bank.
         </p>
       </LegalSection>
       <LegalSection title="Acceptable use">
