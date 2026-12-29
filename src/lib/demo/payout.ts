@@ -1,7 +1,5 @@
 import { maskAccountNumber, type SchoolPayout } from "@/lib/paystack/payout";
 
-const KEY = "slgh.demo.payout.v1";
-
 export const DEMO_GHANA_BANKS = [
   { name: "Absa Bank Ghana Ltd", code: "030100" },
   { name: "Ecobank Ghana Limited", code: "130100" },
@@ -9,19 +7,14 @@ export const DEMO_GHANA_BANKS = [
   { name: "Stanbic Bank Ghana Limited", code: "190100" },
 ];
 
+let demoPayout: SchoolPayout = emptyDemoPayout();
+
 export function readDemoPayout(): SchoolPayout {
-  if (typeof window === "undefined") return emptyDemoPayout();
-  try {
-    const parsed = JSON.parse(localStorage.getItem(KEY) ?? "null") as SchoolPayout | null;
-    return parsed && parsed.schoolId === "demo-school" ? parsed : emptyDemoPayout();
-  } catch {
-    return emptyDemoPayout();
-  }
+  return demoPayout;
 }
 
-export function writeDemoPayout(payout: SchoolPayout): SchoolPayout {
-  localStorage.setItem(KEY, JSON.stringify(payout));
-  return payout;
+export function resetDemoPayout(): void {
+  demoPayout = emptyDemoPayout();
 }
 
 export function resolveDemoAccount(accountNumber: string): string {
@@ -32,7 +25,7 @@ export function resolveDemoAccount(accountNumber: string): string {
 
 export function confirmDemoPayout(input: { bankCode: string; bankName: string; accountNumber: string; accountName: string }): SchoolPayout {
   const now = new Date().toISOString();
-  return writeDemoPayout({
+  demoPayout = {
     schoolId: "demo-school",
     subaccountCode: "ACCT_demobrightfuture",
     bankCode: input.bankCode,
@@ -46,7 +39,8 @@ export function confirmDemoPayout(input: { bankCode: string; bankName: string; a
     confirmedAt: now,
     verifiedAt: now,
     updatedAt: now,
-  });
+  };
+  return demoPayout;
 }
 
 function emptyDemoPayout(): SchoolPayout {

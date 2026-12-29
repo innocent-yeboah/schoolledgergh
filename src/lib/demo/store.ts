@@ -17,6 +17,7 @@ import {
 import { createId, createTxnId, todayISO } from "@/lib/format";
 import type { StatementProvider } from "@/lib/momo/parse";
 import type { StatementImportRecord } from "@/lib/momo/types";
+import { resetDemoPayout } from "@/lib/demo/payout";
 import { canWriteLedger, type SchoolMember, type SchoolRole } from "@/lib/staff/roles";
 import { studentMatchKey } from "@/lib/students/preview";
 import type {
@@ -443,7 +444,7 @@ export class DemoLedger {
     localStorage.removeItem(IMPORT_KEY);
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(STAFF_KEY);
-    localStorage.removeItem("slgh.demo.payout.v1");
+    resetDemoPayout();
     this.persist();
   }
 
