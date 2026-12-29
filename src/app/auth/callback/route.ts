@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { completePendingSchoolRegistration } from "@/lib/auth/complete-registration";
 import { emailOtpType } from "@/lib/auth/recovery-link";
 import { logPlatformEvent } from "@/lib/events/log";
 import { createClient } from "@/lib/supabase/server";
@@ -50,6 +51,11 @@ export async function GET(request: Request) {
       try {
         const { data } = await supabase.auth.getUser();
         if (data.user) {
+          try {
+            await completePendingSchoolRegistration();
+          } catch {
+            // Confirmation still succeeds if school setup will retry on the next visit.
+          }
           await logPlatformEvent({
             eventType: "sign_in",
             actorUserId: data.user.id,

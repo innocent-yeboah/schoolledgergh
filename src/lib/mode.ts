@@ -35,33 +35,11 @@ export function writeAppMode(mode: "school" | "admin" | null): void {
   document.cookie = demoModeCookie(mode);
 }
 
-const PENDING_KEY = "slgh.pending-school.v1";
-
-export type PendingSchool = {
-  name: string;
-  adminName: string;
-  phone: string;
-  email: string;
-  term: string;
-  academicYear: string;
-};
-
-export function savePendingSchool(school: PendingSchool): void {
-  localStorage.setItem(PENDING_KEY, JSON.stringify(school));
-}
-
-export function readPendingSchool(): PendingSchool | null {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PendingSchool;
-    if (!parsed?.name || !parsed.term || !parsed.academicYear) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function clearPendingSchool(): void {
-  localStorage.removeItem(PENDING_KEY);
-}
+export {
+  clearPendingSchool,
+  parsePendingSchool,
+  pendingSchoolMetadata,
+  readPendingSchool,
+  savePendingSchool,
+  type PendingSchool,
+} from "@/lib/auth/pending-school";

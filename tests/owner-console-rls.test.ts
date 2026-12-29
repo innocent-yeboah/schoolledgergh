@@ -36,9 +36,12 @@ describe("owner console RLS", () => {
     const migrationDir = new URL("../supabase/migrations/", import.meta.url);
     const migrations = readdirSync(migrationDir).filter((name) => name.endsWith(".sql")).sort();
     expect(migrations).toContain("20261229120000_parent_fee_portal.sql");
-    expect(migrations.at(-1)).toBe("20261229130000_owner_console.sql");
+    expect(migrations).toContain("20261229140000_pending_school_registration.sql");
     expect(migrations.indexOf("20261229120000_parent_fee_portal.sql")).toBeLessThan(
       migrations.indexOf("20261229130000_owner_console.sql"),
+    );
+    expect(migrations.indexOf("20261229130000_owner_console.sql")).toBeLessThan(
+      migrations.indexOf("20261229140000_pending_school_registration.sql"),
     );
     await db.exec(preamble);
     for (const name of migrations) {
