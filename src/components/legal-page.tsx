@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BrandLockup } from "@/components/brand-logo";
 
 export function LegalPage({
   title,
@@ -14,7 +15,7 @@ export function LegalPage({
 }) {
   return (
     <main className="mx-auto min-h-dvh max-w-2xl px-5 py-10">
-      <p className="font-mono text-xs font-semibold tracking-wide text-ink-400 uppercase">SchoolLedger GH</p>
+      <BrandLockup size={32} nameClassName="font-display text-base font-semibold text-forest-900" />
       <h1 className="mt-2 font-display text-4xl font-semibold text-forest-900">{title}</h1>
       <p className="mt-2 text-sm text-ink-400">Operated by ApexStack Systems, Accra, Ghana. Updated 28 December 2026.</p>
       <div className="mt-8 space-y-6 text-base leading-7 text-ink-700">{children}</div>

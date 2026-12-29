@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { PortalInvalid } from "@/components/portal-invalid";
 import { portalStatusLabel } from "@/lib/portal/snapshot";
 import { demoModeEnabled } from "@/lib/mode";
@@ -77,7 +78,11 @@ export function ParentPortal({ token }: { token: string }) {
   return (
     <main className="mx-auto min-h-dvh max-w-md bg-mint-50 px-4 py-6">
       <header className="rounded-3xl bg-forest-900 px-5 py-6 text-white">
-        <p className="font-mono text-[11px] font-semibold tracking-wide text-white/70 uppercase">Parent fee page</p>
+        <div className="flex items-center gap-2.5">
+          <BrandLogo size={32} />
+          <p className="font-display text-sm font-semibold text-white">SchoolLedger GH</p>
+        </div>
+        <p className="mt-3 font-mono text-[11px] font-semibold tracking-wide text-white/70 uppercase">Parent fee page</p>
         <h1 className="mt-2 font-display text-3xl font-semibold">{view.schoolName}</h1>
         {view.schoolMotto ? <p className="mt-1 text-sm text-white/75">{view.schoolMotto}</p> : null}
         <p className="mt-4 text-lg font-semibold">{view.studentName}</p>

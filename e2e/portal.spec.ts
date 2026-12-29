@@ -6,6 +6,8 @@ test.use({ viewport: { width: 390, height: 844 } });
 test("parent portal opens on a phone, shows a receipt, and offers the MoMo fallback", async ({ page }) => {
   await page.goto(`/p/${FIXTURE_VALID_TOKEN}`);
   await expect(page.getByRole("heading", { name: "Bright Future Academy" })).toBeVisible();
+  await expect(page.getByText("SchoolLedger GH").first()).toBeVisible();
+  await expect(page.locator('img[src="/brand/logo-192.png"]').first()).toBeVisible();
   await expect(page.getByText("Ama Owusu", { exact: true })).toBeVisible();
   await expect(page.getByText("Basic 2 · Term 1 · 2026/2027")).toBeVisible();
   await expect(page.getByText("Part paid")).toBeVisible();
