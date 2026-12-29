@@ -34,7 +34,13 @@ export function readLedgerCache(userId: string): LedgerSnapshot | null {
     const parsed = JSON.parse(raw) as LedgerSnapshot;
     if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.payments)) return null;
     return {
-      school: parsed.school,
+      school: parsed.school
+        ? {
+            ...parsed.school,
+            momoNumber: parsed.school.momoNumber ?? "",
+            momoMerchantName: parsed.school.momoMerchantName ?? "",
+          }
+        : null,
       students: parsed.students.map(normalizeStudent),
       payments: parsed.payments.map(normalizePayment),
       feeding: Array.isArray(parsed.feeding) ? parsed.feeding : [],

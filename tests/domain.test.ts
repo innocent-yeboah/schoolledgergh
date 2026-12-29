@@ -42,6 +42,7 @@ describe("balances", () => {
     parentEmail: "",
     termFee: 350,
     archivedAt: null,
+    portalPayRef: "SLP-AMAOWUSU",
   };
   const term = { term: "Term 1", academicYear: "2026/2027" };
 

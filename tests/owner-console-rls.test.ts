@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
@@ -34,7 +35,11 @@ describe("owner console RLS", () => {
     const db = new PGlite();
     const migrationDir = new URL("../supabase/migrations/", import.meta.url);
     const migrations = readdirSync(migrationDir).filter((name) => name.endsWith(".sql")).sort();
+    expect(migrations).toContain("20261229120000_parent_fee_portal.sql");
     expect(migrations.at(-1)).toBe("20261229130000_owner_console.sql");
+    expect(migrations.indexOf("20261229120000_parent_fee_portal.sql")).toBeLessThan(
+      migrations.indexOf("20261229130000_owner_console.sql"),
+    );
     await db.exec(preamble);
     for (const name of migrations) {
       await db.exec(readFileSync(new URL(name, migrationDir), "utf8"));
@@ -78,6 +83,21 @@ describe("owner console RLS", () => {
         `select plan, account_status from public.schools where id = '${schoolA}'`,
       );
       expect(frozen.rows[0]).toEqual({ plan: "pilot", account_status: "pilot" });
+
+      await db.exec(`
+        insert into public.students (id, school_id, user_id, first_name, last_name, class_name, parent_name, parent_phone, term_fee)
+        values ('S-PORTAL', '${schoolA}', '${USER_A}', 'Ama', 'Owusu', 'Basic 2', 'Yaa Owusu', '0202002200', 350);
+      `);
+      const tokenHash = createHash("sha256").update("owner-console-portal-token", "utf8").digest("hex");
+      const link = await db.query<{ id: string }>(
+        `insert into public.parent_portal_links (school_id, user_id, student_id, token_hash)
+         values ('${schoolA}', '${USER_A}', 'S-PORTAL', '${tokenHash}') returning id::text`,
+      );
+      await db.exec(`update public.parent_portal_links set revoked_at = now() where id = '${link.rows[0].id}'`);
+      const portalEvents = await db.query<{ event_type: string }>(
+        `select event_type from public.platform_events where school_id = '${schoolA}' and event_type like 'portal_link_%' order by event_type`,
+      );
+      expect(portalEvents.rows.map((row) => row.event_type)).toEqual(["portal_link_created", "portal_link_revoked"]);
 
       const own = await db.query<{ school_id: string }>("select school_id::text from public.platform_events");
       expect(own.rows.length).toBeGreaterThan(0);

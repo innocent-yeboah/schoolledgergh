@@ -9,6 +9,8 @@ export const PLATFORM_EVENT_TYPES = [
   "reminder_sent",
   "settings_changed",
   "owner_viewed_school",
+  "portal_link_created",
+  "portal_link_revoked",
 ] as const;
 
 export type PlatformEventType = (typeof PLATFORM_EVENT_TYPES)[number];

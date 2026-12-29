@@ -1,11 +1,10 @@
 -- Owner console: platform events, school plan/status, and server error capture.
 --
--- Apply after 20261229100000_momo_statement_imports.sql.
--- If 20261229120000_parent_fee_portal.sql is also being applied, run that
--- file first. This owner-console migration does not read or write parent-portal
--- tables, and it stays valid whether or not that migration is present.
--- It does not drop tables, does not delete ledger rows, and does not loosen
--- school-scoped RLS.
+-- Apply after 20261229120000_parent_fee_portal.sql.
+-- This file does not drop tables, does not delete ledger rows, and does not
+-- loosen school-scoped RLS. Parent-portal tables stay as they are; this
+-- migration only adds append-only activity rows when a parent link is created
+-- or revoked.
 --
 -- Access model:
 --   * platform_events and app_errors have forced RLS and no anon grants
@@ -81,7 +80,9 @@ create table if not exists public.platform_events (
       'momo_import',
       'reminder_sent',
       'settings_changed',
-      'owner_viewed_school'
+      'owner_viewed_school',
+      'portal_link_created',
+      'portal_link_revoked'
     )
   ),
   constraint platform_events_source check (source in ('app', 'trigger', 'backfill')),
@@ -243,7 +244,9 @@ begin
     and new.feeding_fee is not distinct from old.feeding_fee
     and new.class_fees is not distinct from old.class_fees
     and new.tpl_payment is not distinct from old.tpl_payment
-    and new.tpl_reminder is not distinct from old.tpl_reminder then
+    and new.tpl_reminder is not distinct from old.tpl_reminder
+    and new.momo_number is not distinct from old.momo_number
+    and new.momo_merchant_name is not distinct from old.momo_merchant_name then
     return new;
   end if;
 
@@ -417,6 +420,61 @@ begin
 end;
 $$;
 
+create or replace function private.log_portal_link_created()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  label text;
+begin
+  label := private.school_label(new.school_id);
+  perform private.insert_platform_event(
+    'portal_link_created',
+    new.user_id,
+    '',
+    new.school_id,
+    label,
+    coalesce(nullif(label, ''), 'A school') || ' created a parent fee link.',
+    jsonb_build_object('link_id', new.id, 'student_id', new.student_id),
+    'trigger',
+    new.created_at,
+    'portal_link_created:' || new.id::text
+  );
+  return new;
+end;
+$$;
+
+create or replace function private.log_portal_link_revoked()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  label text;
+begin
+  if new.revoked_at is null or old.revoked_at is not null then
+    return new;
+  end if;
+  label := private.school_label(new.school_id);
+  perform private.insert_platform_event(
+    'portal_link_revoked',
+    new.user_id,
+    '',
+    new.school_id,
+    label,
+    coalesce(nullif(label, ''), 'A school') || ' revoked a parent fee link.',
+    jsonb_build_object('link_id', new.id, 'student_id', new.student_id),
+    'trigger',
+    new.revoked_at,
+    'portal_link_revoked:' || new.id::text
+  );
+  return new;
+end;
+$$;
+
 create or replace function private.log_sign_up()
 returns trigger
 language plpgsql
@@ -447,6 +505,8 @@ revoke all on function private.log_payment_voided() from public, anon, authentic
 revoke all on function private.log_student_archived() from public, anon, authenticated;
 revoke all on function private.log_momo_import() from public, anon, authenticated;
 revoke all on function private.log_reminder_sent() from public, anon, authenticated;
+revoke all on function private.log_portal_link_created() from public, anon, authenticated;
+revoke all on function private.log_portal_link_revoked() from public, anon, authenticated;
 revoke all on function private.log_sign_up() from public, anon, authenticated;
 
 -- Backfill from existing rows before live triggers are attached, so a later
@@ -580,6 +640,43 @@ left join public.schools s on s.id = m.school_id
 where m.message_type in ('reminder', 'sms')
 on conflict (dedupe_key) do nothing;
 
+insert into public.platform_events (
+  occurred_at, event_type, actor_user_id, actor_email, school_id, school_name, summary, metadata, source, dedupe_key
+)
+select
+  l.created_at,
+  'portal_link_created',
+  l.user_id,
+  '',
+  l.school_id,
+  coalesce(s.name, ''),
+  coalesce(s.name, 'A school') || ' created a parent fee link.',
+  jsonb_build_object('link_id', l.id, 'student_id', l.student_id),
+  'backfill',
+  'portal_link_created:' || l.id::text
+from public.parent_portal_links l
+left join public.schools s on s.id = l.school_id
+on conflict (dedupe_key) do nothing;
+
+insert into public.platform_events (
+  occurred_at, event_type, actor_user_id, actor_email, school_id, school_name, summary, metadata, source, dedupe_key
+)
+select
+  l.revoked_at,
+  'portal_link_revoked',
+  l.user_id,
+  '',
+  l.school_id,
+  coalesce(s.name, ''),
+  coalesce(s.name, 'A school') || ' revoked a parent fee link.',
+  jsonb_build_object('link_id', l.id, 'student_id', l.student_id),
+  'backfill',
+  'portal_link_revoked:' || l.id::text
+from public.parent_portal_links l
+left join public.schools s on s.id = l.school_id
+where l.revoked_at is not null
+on conflict (dedupe_key) do nothing;
+
 drop trigger if exists schools_log_created on public.schools;
 create trigger schools_log_created
   after insert on public.schools
@@ -614,6 +711,16 @@ drop trigger if exists message_log_reminders on public.message_log;
 create trigger message_log_reminders
   after insert on public.message_log
   for each row execute function private.log_reminder_sent();
+
+drop trigger if exists parent_portal_links_log_created on public.parent_portal_links;
+create trigger parent_portal_links_log_created
+  after insert on public.parent_portal_links
+  for each row execute function private.log_portal_link_created();
+
+drop trigger if exists parent_portal_links_log_revoked on public.parent_portal_links;
+create trigger parent_portal_links_log_revoked
+  after update on public.parent_portal_links
+  for each row execute function private.log_portal_link_revoked();
 
 drop trigger if exists on_auth_user_signed_up on auth.users;
 create trigger on_auth_user_signed_up

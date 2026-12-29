@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { PortalLinkActions } from "@/components/portal-link-actions";
 import { Button, EmptyState, Field, Modal, SelectInput, StatusBadge, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
 import { CLASSES, DEFAULT_TPL_REMINDER, feeForClass, fillTemplate, reminderVars, studentHasPaymentHistory, studentName } from "@/lib/domain";
@@ -236,6 +237,7 @@ function StudentDetail({ student, onClose }: { student: StudentView; onClose: ()
         )}
         {!student.archivedAt ? <Link href={`/app/fees?student=${student.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white" onClick={onClose}>Record payment</Link> : null}
       </div>
+      {!student.archivedAt ? <PortalLinkActions student={student} /> : null}
     </Modal>
   );
 }

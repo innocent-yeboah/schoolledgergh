@@ -144,9 +144,11 @@ The schema and policies live in:
 
 `supabase/migrations/20261229100000_momo_statement_imports.sql`
 
+`supabase/migrations/20261229120000_parent_fee_portal.sql`
+
 `supabase/migrations/20261229130000_owner_console.sql`
 
-The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. The fourth adds `statement_imports` and `statement_import_rows` so a bursar can audit each MoMo CSV upload. The fifth adds the owner console tables `platform_events` and `app_errors`, plus plan and status on each school. If `20261229120000_parent_fee_portal.sql` is also being applied, run that file before the owner console migration. Apply these files in timestamp order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
+The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. The fourth adds `statement_imports` and `statement_import_rows` so a bursar can audit each MoMo CSV upload. The fifth adds hashed parent fee-page links, school MoMo pay-in details, and a server-only lookup that returns one student's portal data. The sixth adds the owner console tables `platform_events` and `app_errors`, plus plan and status on each school, and records parent-link create and revoke events. Apply these files in timestamp order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
 
 The third file backfills existing payment rows with the school's current term and academic year. It does not delete payment rows. Apply it to staging, check a school's balances, and only then apply the same file to production. This repo does not run that step.
 
@@ -211,7 +213,7 @@ Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm and Git
 ## Still to do
 
 - Scheduled fee reminders. Owing parents can be texted now, but nothing sends on a clock. Build that later as config, not code: one reminder workflow driven by a per-school settings row. The row stores trigger timing relative to the due date, the nudge count, escalation rules as JSONB, the message templates, and channel flags for SMS, WhatsApp, and email. Every school inherits the same defaults and can toggle them. Do not add a separate code path per school. The table is not in the schema yet. The next migration that introduces reminders should add it (one row per school) and should leave `schools.tpl_reminder` as the manual template.
-- PDF or printable receipts. The receipt is an on-screen preview plus WhatsApp.
+- Parents open a private fee page from a link the bursar sends. The page shows the current term balance, recorded payments, printable receipts, and either a Paystack MoMo checkout or the school's MoMo number and payment reference.
 - A real mailbox for bulk email. Parents are contacted through the device mail app, with BCC or one message each.
 - Handset delivery reports from the SMS provider. `sent` means the provider accepted the message.
 - The Capacitor Android project.

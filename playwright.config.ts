@@ -17,6 +17,11 @@ export default defineConfig({
       url: "http://127.0.0.1:3000/login",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
+      env: {
+        ...process.env,
+        PORTAL_FIXTURE: "1",
+        APP_ENV: process.env.APP_ENV || "development",
+      },
     },
     {
       command: "npx next dev --hostname localhost --port 3001",

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
@@ -241,6 +242,61 @@ describe("school ledger RLS", () => {
     await db.exec("reset role");
     await db.exec("set role anon");
     await expect(db.query("select * from public.statement_imports")).rejects.toThrow();
+    await db.exec("reset role");
+
+    const portalToken = "portalTokenForRlsTest000000000000000000001";
+    const portalHash = createHash("sha256").update(portalToken, "utf8").digest("hex");
+    await asUser(db, USER_A, async () => {
+      await db.exec(`update public.students set archived_at = null, archived_by = null where id = 'S1'`);
+      await db.exec(`
+        insert into public.students (id, school_id, user_id, first_name, last_name, class_name, parent_name, parent_phone, term_fee)
+        values ('S-PORTAL', '${schoolA}', '${USER_A}', 'Ama', 'Owusu', 'Basic 2', 'Yaa Owusu', '0202002200', 350);
+        insert into public.payments (id, school_id, user_id, student_id, student_name, class_name, amount, method, paid_on, txn_id)
+        values ('P-PORTAL', '${schoolA}', '${USER_A}', 'S-PORTAL', 'Ama Owusu', 'Basic 2', 100, 'Cash', '2026-12-01', 'SL-PORTAL');
+        insert into public.payments (id, school_id, user_id, student_id, student_name, class_name, amount, method, paid_on, txn_id)
+        values ('P-VOIDP', '${schoolA}', '${USER_A}', 'S-PORTAL', 'Ama Owusu', 'Basic 2', 20, 'Cash', '2026-12-02', 'SL-VOIDP');
+        update public.payments set status = 'void', void_reason = 'Entered twice' where id = 'P-VOIDP';
+        insert into public.parent_portal_links (school_id, user_id, student_id, token_hash)
+        values ('${schoolA}', '${USER_A}', 'S-PORTAL', '${portalHash}');
+      `);
+    });
+
+    await asUser(db, USER_B, async () => {
+      const links = await db.query("select id from public.parent_portal_links");
+      expect(links.rows).toEqual([]);
+    });
+
+    await db.exec("reset role");
+    await db.exec("set role anon");
+    await expect(db.query("select * from public.parent_portal_links")).rejects.toThrow();
+    await expect(db.query(`select public.parent_portal_snapshot('${portalHash}')`)).rejects.toThrow();
+    await db.exec("reset role");
+
+    await db.exec("set role service_role");
+    const snapshot = await db.query<{ data: Record<string, unknown> }>(
+      `select public.parent_portal_snapshot('${portalHash}') as data`,
+    );
+    const data = snapshot.rows[0].data;
+    expect(data.studentName).toBe("Ama Owusu");
+    expect(data.amountPaid).toBe(100);
+    expect(JSON.stringify(data)).not.toContain("0202002200");
+    expect(JSON.stringify(data)).not.toContain("Yaa Owusu");
+    expect(JSON.stringify(data)).not.toContain("P-VOIDP");
+    expect(JSON.stringify(data)).not.toContain("Kojo Mensah");
+    const missing = await db.query<{ data: unknown }>(
+      `select public.parent_portal_snapshot('${"a".repeat(64)}') as data`,
+    );
+    expect(missing.rows[0].data).toBeNull();
+    await db.exec("reset role");
+
+    await asUser(db, USER_A, async () => {
+      await db.exec(`update public.parent_portal_links set revoked_at = now() where token_hash = '${portalHash}'`);
+    });
+    await db.exec("set role service_role");
+    const revoked = await db.query<{ data: unknown }>(
+      `select public.parent_portal_snapshot('${portalHash}') as data`,
+    );
+    expect(revoked.rows[0].data).toBeNull();
     await db.exec("reset role");
 
     await db.close();
