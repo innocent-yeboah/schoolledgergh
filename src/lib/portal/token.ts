@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { PORTAL_TOKEN_PATTERN } from "@/lib/portal/paths";
 
 export { INVALID_PORTAL_LINK, PORTAL_TOKEN_PATTERN, isPortalToken, portalPath, portalReceiptPath, receiptNumber } from "@/lib/portal/paths";
@@ -25,11 +25,11 @@ export function hashesMatch(left: string, right: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function createPortalPayRef(bytes: Buffer = randomBytes(8)): string {
+export function createPortalPayRef(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
-  for (const value of bytes) out += alphabet[value % alphabet.length];
-  return `SLP-${out.slice(0, 10).padEnd(10, "A")}`;
+  for (let i = 0; i < 10; i += 1) out += alphabet[randomInt(alphabet.length)];
+  return `SLP-${out}`;
 }
 
 export function dummyPortalHash(): string {

@@ -3,7 +3,7 @@ import { decideSettlement } from "@/lib/paystack/settle";
 import { paystackMode } from "@/lib/paystack/adapter";
 import { FIXTURE_REVOKED_TOKEN, FIXTURE_VALID_TOKEN, fixturePortalSnapshot, portalFixtureEnabled } from "@/lib/portal/fixture";
 import { momoFallback, buildPortalSnapshot, portalSnapshotLeaksPrivateData, validatePortalPayAmount } from "@/lib/portal/snapshot";
-import { createPortalToken, hashPortalToken, hashesMatch, isPortalToken } from "@/lib/portal/token";
+import { createPortalPayRef, createPortalToken, hashPortalToken, hashesMatch, isPortalToken } from "@/lib/portal/token";
 import { resetRateLimitForTests, takeRateLimit } from "@/lib/portal/rate-limit";
 import type { PaymentRecord, SchoolProfile, StudentRecord } from "@/lib/types";
 
@@ -39,6 +39,11 @@ describe("portal tokens", () => {
     expect(hash).not.toBe(token);
     expect(hashesMatch(hash, hashPortalToken(token))).toBe(true);
     expect(hashesMatch(hash, hashPortalToken(createPortalToken()))).toBe(false);
+  });
+
+  it("creates an unbiased MoMo payment reference from a CSPRNG index", () => {
+    const ref = createPortalPayRef();
+    expect(ref).toMatch(/^SLP-[A-Z0-9]{10}$/);
   });
 
   it("treats a revoked fixture token as invalid", () => {
