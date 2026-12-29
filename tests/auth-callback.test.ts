@@ -7,8 +7,14 @@ const { exchangeCodeForSession, verifyOtp, createClient } = vi.hoisted(() => ({
   createClient: vi.fn(),
 }));
 
+vi.mock("server-only", () => ({}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: () => createClient(),
+}));
+
+vi.mock("@/lib/events/log", () => ({
+  logPlatformEvent: async () => ({ ok: true }),
 }));
 
 function locationOf(response: Response): string {
@@ -25,7 +31,7 @@ describe("auth callback next path", () => {
     exchangeCodeForSession.mockResolvedValue({ data: { session: {} }, error: null });
     verifyOtp.mockResolvedValue({ data: { session: {} }, error: null });
     createClient.mockResolvedValue({
-      auth: { exchangeCodeForSession, verifyOtp },
+      auth: { exchangeCodeForSession, verifyOtp, getUser: async () => ({ data: { user: null } }) },
     });
   });
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { emailOtpType } from "@/lib/auth/recovery-link";
+import { logPlatformEvent } from "@/lib/events/log";
 import { createClient } from "@/lib/supabase/server";
 
 const DEFAULT_NEXT = "/app";
@@ -45,6 +46,20 @@ export async function GET(request: Request) {
       } else if (tokenHash && type) {
         const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
         if (error) return expiredLink(url.origin);
+      }
+      try {
+        const { data } = await supabase.auth.getUser();
+        if (data.user) {
+          await logPlatformEvent({
+            eventType: "sign_in",
+            actorUserId: data.user.id,
+            actorEmail: data.user.email ?? "",
+            summary: "A user signed in.",
+            source: "app",
+          });
+        }
+      } catch {
+        // Sign-in still succeeds if the activity log is unavailable.
       }
     } catch {
       return expiredLink(url.origin);

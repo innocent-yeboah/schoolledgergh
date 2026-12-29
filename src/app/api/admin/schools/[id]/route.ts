@@ -1,6 +1,34 @@
 import { NextResponse } from "next/server";
+import { requireAdminService } from "@/lib/admin/gate";
+import { loadSchoolDetail } from "@/lib/admin/load";
 import { requirePlatformAdmin } from "@/lib/auth/require-admin";
+import { logPlatformEvent } from "@/lib/events/log";
+import { recordAppError } from "@/lib/events/errors";
 import { createServiceClient } from "@/lib/supabase/admin";
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const gate = await requireAdminService();
+  if (gate instanceof NextResponse) return gate;
+  const { id } = await context.params;
+  try {
+    const detail = await loadSchoolDetail(gate.service, id);
+    if (!detail) return NextResponse.json({ error: "School not found." }, { status: 404 });
+    await logPlatformEvent({
+      eventType: "owner_viewed_school",
+      actorUserId: gate.access.userId,
+      actorEmail: gate.access.email,
+      schoolId: detail.school.id,
+      schoolName: detail.school.name,
+      summary: `${gate.access.email || "The owner"} opened ${detail.school.name}.`,
+      metadata: { school_id: detail.school.id },
+      source: "app",
+    });
+    return NextResponse.json(detail);
+  } catch (error) {
+    await recordAppError({ source: "admin-school-detail", path: `/api/admin/schools/${id}`, message: error });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "The school could not be loaded." }, { status: 500 });
+  }
+}
 
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   const access = await requirePlatformAdmin();

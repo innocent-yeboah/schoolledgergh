@@ -159,6 +159,7 @@ function LoginScreen({ linkError }: { linkError: string }) {
       if (signError) throw new Error(friendlyAuth(signError.message));
       if (signIn.user) prepareLedgerCacheForUser(signIn.user.id);
       writeAppMode(null);
+      void fetch("/api/session/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "sign_in" }) });
       const response = await fetch("/api/admin/me");
       const body = (await response.json()) as { admin?: boolean };
       router.push(body.admin ? "/admin" : "/app");
