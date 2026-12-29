@@ -41,12 +41,20 @@ export async function POST(request: Request) {
 
   const studentQuery = supabase
     .from("students")
-    .select("id, first_name, last_name, parent_name, parent_phone, parent_email, term_fee, class_name")
-    .eq("user_id", auth.user.id);
+    .select("id, first_name, last_name, parent_name, parent_phone, parent_email, term_fee, class_name, archived_at")
+    .eq("user_id", auth.user.id)
+    .is("archived_at", null);
   const studentResult = audience === "owing" ? await studentQuery.limit(300) : await studentQuery.in("id", studentIds);
   if (studentResult.error) return NextResponse.json({ error: studentResult.error.message }, { status: 500 });
 
-  const paymentQuery = supabase.from("payments").select("student_id, amount").eq("user_id", auth.user.id);
+  const school = schoolResult.data;
+  const paymentQuery = supabase
+    .from("payments")
+    .select("student_id, amount, term, academic_year, status")
+    .eq("user_id", auth.user.id)
+    .eq("term", school.term)
+    .eq("academic_year", school.academic_year)
+    .eq("status", "recorded");
   const paymentResult = audience === "owing" ? await paymentQuery.limit(2000) : await paymentQuery.in("student_id", studentIds);
   if (paymentResult.error) return NextResponse.json({ error: paymentResult.error.message }, { status: 500 });
 
@@ -56,7 +64,6 @@ export async function POST(request: Request) {
     paid.set(payment.student_id, (paid.get(payment.student_id) ?? 0) + Number(payment.amount));
   }
 
-  const school = schoolResult.data;
   const origin = new URL(request.url).origin;
   const logWarnings: string[] = [];
   const linkWarnings = new Set<string>();
@@ -69,7 +76,8 @@ export async function POST(request: Request) {
     parent_email: string;
     term_fee: number | string;
     class_name: string;
-  }[]).map((student) => {
+    archived_at: string | null;
+  }[]).filter((student) => !student.archived_at).map((student) => {
     const amountPaid = paid.get(student.id) ?? 0;
     const balance = Number(student.term_fee) - amountPaid;
     return { student, balance };

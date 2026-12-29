@@ -138,9 +138,13 @@ The schema and policies live in:
 
 `supabase/migrations/20261012201035_paystack_payment_links.sql`
 
-The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. Apply both, in that order. Both enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the sum of payments. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
+`supabase/migrations/20261228160000_term_scoped_voids_and_student_archive.sql`
 
-Apply both files to a new staging or production project in either of these ways:
+The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. Apply all three, in that order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
+
+The third file backfills existing payment rows with the school's current term and academic year. It does not delete payment rows. Apply it to staging, check a school's balances, and only then apply the same file to production. This repo does not run that step.
+
+Apply the files to a new staging or production project in either of these ways:
 
 - Supabase Dashboard → SQL Editor → paste the migration → Run.
 - Or, after `supabase link --project-ref YOUR_NEW_PROJECT_REF`, run `supabase db push`.
@@ -149,7 +153,7 @@ Linking and pushing are manual steps. This repo does not run them.
 
 If the old production tables already exist, `CREATE TABLE` fails immediately. The migration has no `DROP` and no `DELETE`, but it is still the wrong script for the live database. Moving the old rows across needs a separate, reviewed data migration. That work is not done here.
 
-The SQL is checked locally with PGlite (`npm test`). That test creates two schools and asserts that one cannot read the other, that anon cannot read schools, that a balance comes from payments, that a browser role cannot insert `status = 'sent'`, and that a browser role cannot mark a Paystack link paid.
+The SQL is checked locally with PGlite (`npm test`). That test creates two schools and asserts that one cannot read the other, that anon cannot read schools, that a balance comes from the current term's recorded payments, that a void needs a reason and does not change the amount, that a student with payments cannot be deleted, that a browser role cannot insert `status = 'sent'`, and that a browser role cannot mark a Paystack link paid.
 
 ### SMS reminders
 

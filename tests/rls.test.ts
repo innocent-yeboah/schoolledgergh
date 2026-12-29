@@ -154,6 +154,72 @@ describe("school ledger RLS", () => {
     await expect(db.query("select * from public.payment_links")).rejects.toThrow();
     await db.exec("reset role");
 
+    await asUser(db, USER_A, async () => {
+      await db.exec(`update public.schools set term = 'Term 2' where id = '${schoolA}'`);
+      const freshTerm = await db.query<{ balance: string; fee_status: string; term: string }>(
+        `select s.balance::text, s.fee_status, p.term
+         from public.student_fee_status s
+         join public.payments p on p.id = 'P1'
+         where s.id = 'S1'`,
+      );
+      expect(freshTerm.rows[0]).toMatchObject({ balance: "400.00", fee_status: "owing", term: "Term 1" });
+      await db.exec(`
+        insert into public.payments (id, school_id, user_id, student_id, student_name, class_name, amount, method, paid_on, txn_id, term, academic_year)
+        values ('P4', '${schoolA}', '${USER_A}', 'S1', 'Kojo Mensah', 'Basic 4', 400, 'Cash', '2027-01-10', 'SL-4', 'Term 1', '2026/2027');
+      `);
+      const stamped = await db.query<{ term: string; balance: string }>(
+        `select p.term, s.balance::text as balance
+         from public.payments p
+         join public.student_fee_status s on s.id = 'S1'
+         where p.id = 'P4'`,
+      );
+      expect(stamped.rows[0]).toEqual({ term: "Term 2", balance: "0.00" });
+      await db.exec(`update public.payments set status = 'void', void_reason = 'Recorded twice' where id = 'P4'`);
+      const voided = await db.query<{ status: string; void_reason: string; voided_by: string; balance: string }>(
+        `select p.status, p.void_reason, p.voided_by::text, s.balance::text as balance
+         from public.payments p
+         join public.student_fee_status s on s.id = 'S1'
+         where p.id = 'P4'`,
+      );
+      expect(voided.rows[0]).toMatchObject({ status: "void", void_reason: "Recorded twice", voided_by: USER_A, balance: "400.00" });
+      await expect(db.exec(`update public.payments set amount = 1 where id = 'P1'`)).rejects.toThrow();
+      await expect(db.exec(`update public.payments set status = 'void' where id = 'P1'`)).rejects.toThrow(/void reason/);
+      await expect(db.exec(`delete from public.students where id = 'S1'`)).rejects.toThrow(/payment history/);
+      const kept = await db.query<{ count: string }>(`select count(*)::text as count from public.payments where student_id = 'S1'`);
+      expect(kept.rows[0].count).toBe("3");
+      await db.exec(`
+        insert into public.students (id, school_id, user_id, first_name, last_name, class_name, parent_name, parent_phone, term_fee)
+        values ('S-EMPTY', '${schoolA}', '${USER_A}', 'Esi', 'Boateng', 'KG 1', 'Kwame', '0555000000', 300);
+        delete from public.students where id = 'S-EMPTY';
+        update public.students set archived_at = now(), archived_by = '${USER_A}' where id = 'S1';
+      `);
+      const archived = await db.query<{ balance: string; archived_at: string | null }>(
+        `select s.balance::text, st.archived_at::text
+         from public.student_fee_status s
+         join public.students st on st.id = s.id
+         where s.id = 'S1'`,
+      );
+      expect(archived.rows[0].balance).toBe("400.00");
+      expect(archived.rows[0].archived_at).toBeTruthy();
+      await expect(
+        db.exec(`
+          insert into public.payments (id, school_id, user_id, student_id, student_name, class_name, amount, method, paid_on, txn_id)
+          values ('P5', '${schoolA}', '${USER_A}', 'S1', 'Kojo Mensah', 'Basic 4', 10, 'Cash', '2027-01-11', 'SL-5');
+        `),
+      ).rejects.toThrow(/archived/);
+    });
+
+    await asUser(db, USER_B, async () => {
+      await db.exec(`update public.payments set status = 'void', void_reason = 'Not mine' where id = 'P1'`);
+      const seen = await db.query(`select id from public.payments where id = 'P1'`);
+      expect(seen.rows).toEqual([]);
+    });
+
+    await asUser(db, USER_A, async () => {
+      const untouched = await db.query<{ status: string }>(`select status from public.payments where id = 'P1'`);
+      expect(untouched.rows[0].status).toBe("recorded");
+    });
+
     await db.close();
   });
 });

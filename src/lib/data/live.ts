@@ -6,9 +6,13 @@ import {
   buildStudentViews,
   defaultClassFees,
   studentName,
+  studentRemovalBlock,
+  termScope,
   validateNewStudent,
   validatePayment,
+  validateVoidReason,
 } from "@/lib/domain";
+import { prepareLedgerCacheForUser } from "@/lib/data/cache";
 import { createId, createTxnId } from "@/lib/format";
 import { clearPendingSchool, readPendingSchool } from "@/lib/mode";
 import type {
@@ -52,6 +56,7 @@ type StudentRow = {
   parent_phone: string;
   parent_email: string;
   term_fee: number | string;
+  archived_at: string | null;
 };
 
 type PaymentRow = {
@@ -65,6 +70,12 @@ type PaymentRow = {
   txn_id: string;
   notes: string;
   created_at: string;
+  term: string;
+  academic_year: string;
+  status: PaymentRecord["status"];
+  void_reason: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
 };
 
 type FeedingRow = { id: string; student_id: string; feed_date: string };
@@ -86,6 +97,7 @@ export class LiveLedger {
 
   async load(): Promise<{ userId: string; snapshot: LedgerSnapshot }> {
     const user = await this.currentUser();
+    prepareLedgerCacheForUser(user.id);
     this.userId = user.id;
     let school = await this.fetchSchool(user.id);
     if (!school) {
@@ -147,6 +159,7 @@ export class LiveLedger {
       parent_phone: input.parentPhone.trim(),
       parent_email: input.parentEmail.trim(),
       term_fee: termFee,
+      archived_at: null,
     };
     const { data, error } = await this.client.from("students").insert(row).select("*").single();
     if (error) throw new Error(error.message);
@@ -154,13 +167,58 @@ export class LiveLedger {
   }
 
   async removeStudent(school: SchoolProfile, id: string): Promise<void> {
+    const payments = await this.fetchPayments(school.userId);
+    const block = studentRemovalBlock(id, payments);
+    if (block) throw new Error(block);
     const { error } = await this.client.from("students").delete().eq("id", id).eq("user_id", school.userId);
+    if (error) throw new Error(studentDeleteError(error.message));
+  }
+
+  async archiveStudent(school: SchoolProfile, id: string): Promise<void> {
+    const { data, error } = await this.client
+      .from("students")
+      .update({ archived_at: new Date().toISOString(), archived_by: school.userId })
+      .eq("id", id)
+      .eq("user_id", school.userId)
+      .is("archived_at", null)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("That student is already archived, or they are not on this roll.");
+  }
+
+  async restoreStudent(school: SchoolProfile, id: string): Promise<void> {
+    const { data, error } = await this.client
+      .from("students")
+      .update({ archived_at: null, archived_by: null })
+      .eq("id", id)
+      .eq("user_id", school.userId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("That student is not on this roll.");
+  }
+
+  async voidPayment(school: SchoolProfile, paymentId: string, reason: string): Promise<void> {
+    const voidReason = validateVoidReason(reason);
+    const { data, error } = await this.client
+      .from("payments")
+      .update({
+        status: "void",
+        void_reason: voidReason,
+        voided_at: new Date().toISOString(),
+        voided_by: school.userId,
+      })
+      .eq("id", paymentId)
+      .eq("user_id", school.userId)
+      .eq("status", "recorded")
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error("That payment is already void, or it is not on this school's ledger.");
   }
 
   async recordPayment(school: SchoolProfile, students: StudentRecord[], payments: PaymentRecord[], input: NewPaymentInput): Promise<PaymentRecord> {
-    const view = buildStudentViews(students, payments).find((item) => item.id === input.studentId);
+    const view = buildStudentViews(students, payments, termScope(school)).find((item) => item.id === input.studentId);
     if (!view) throw new Error("Choose a student who is still enrolled.");
+    if (view.archivedAt) throw new Error("This student is archived. Restore them before recording a payment.");
     const validated = validatePayment(view, input);
     const txnId = validated.txnId || createTxnId();
     const row = {
@@ -175,6 +233,8 @@ export class LiveLedger {
       paid_on: input.paidOn,
       txn_id: txnId,
       notes: input.notes.trim(),
+      term: school.term,
+      academic_year: school.academicYear,
     };
     const { data, error } = await this.client.from("payments").insert(row).select("*").single();
     if (error) throw new Error(error.message);
@@ -333,6 +393,7 @@ function mapStudent(row: StudentRow): StudentRecord {
     parentPhone: row.parent_phone,
     parentEmail: row.parent_email ?? "",
     termFee: Number(row.term_fee) || 0,
+    archivedAt: row.archived_at ?? null,
   };
 }
 
@@ -348,7 +409,20 @@ function mapPayment(row: PaymentRow): PaymentRecord {
     txnId: row.txn_id,
     notes: row.notes ?? "",
     createdAt: row.created_at,
+    term: row.term ?? "",
+    academicYear: row.academic_year ?? "",
+    status: row.status === "void" ? "void" : "recorded",
+    voidReason: row.void_reason ?? "",
+    voidedAt: row.voided_at ?? null,
+    voidedBy: row.voided_by ?? null,
   };
+}
+
+function studentDeleteError(message: string): string {
+  if (/payment history|foreign key|violates|restrict|23503/i.test(message)) {
+    return "This student has payment history. Archive them instead of deleting. Their payments stay in the term totals.";
+  }
+  return message;
 }
 
 function asFeeMap(value: unknown): Record<string, number> {

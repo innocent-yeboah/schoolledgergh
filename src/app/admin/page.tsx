@@ -14,7 +14,7 @@ export default function AdminOverviewPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Schools" value={String(schools.length)} detail="Registered" />
         <Stat label="Students" value={String(students)} detail="Counted from enrolment" tone="blue" />
-        <Stat label="Fees tracked" value={formatCedis(fees)} detail="Sum of payments" tone="gold" />
+        <Stat label="Fees tracked" value={formatCedis(fees)} detail="This term, voids excluded" tone="gold" />
       </div>
       <Card title="Schools" action={<Link href="/admin/schools" className="text-sm font-semibold text-forest-800">Manage</Link>}>
         <ul className="divide-y divide-mint-100">

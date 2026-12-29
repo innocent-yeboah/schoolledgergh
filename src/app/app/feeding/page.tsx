@@ -9,9 +9,10 @@ export default function FeedingPage() {
   const ledger = useLedger();
   const today = todayISO();
   const rate = ledger.school?.feedingFee ?? 0;
+  const students = ledger.students.filter((student) => !student.archivedAt);
   const paidIds = new Set(ledger.feeding.filter((mark) => mark.feedDate === today).map((mark) => mark.studentId));
-  const paidToday = ledger.students.filter((student) => paidIds.has(student.id)).length;
-  const unpaid = ledger.students.length - paidToday;
+  const paidToday = students.filter((student) => paidIds.has(student.id)).length;
+  const unpaid = students.length - paidToday;
 
   return (
     <div className="grid gap-4">
@@ -28,12 +29,12 @@ export default function FeedingPage() {
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Daily rate" value={formatCedis(rate)} detail="Per student" />
-        <Stat label="Paid today" value={`${paidToday}/${ledger.students.length}`} detail={formatCedis(paidToday * rate)} />
+        <Stat label="Paid today" value={`${paidToday}/${students.length}`} detail={formatCedis(paidToday * rate)} />
         <Stat label="Unpaid today" value={String(unpaid)} detail={formatCedis(unpaid * rate)} tone="red" />
         <Stat label="Days logged" value={String(ledger.feeding.length)} detail="All saved marks" tone="blue" />
       </div>
       <div className="overflow-hidden rounded-2xl border border-mint-200 bg-white">
-        {ledger.students.length ? ledger.students.map((student) => {
+        {students.length ? students.map((student) => {
           const days = ledger.feeding.filter((mark) => mark.studentId === student.id).length;
           const paid = paidIds.has(student.id);
           return (

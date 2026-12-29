@@ -4,10 +4,13 @@ import { summarizeSchools } from "@/lib/admin/summary";
 import { decideRedirect } from "@/lib/auth/redirect";
 import { csvCell, toCsv } from "@/lib/csv";
 import {
+  annotatePayments,
   buildStudentViews,
   feeStatus,
   fillTemplate,
+  studentRemovalBlock,
   validatePayment,
+  validateVoidReason,
 } from "@/lib/domain";
 import { bulkBccMailto, individualMailto } from "@/lib/email/mailto";
 import { toGhInternational, whatsAppLink } from "@/lib/phone";
@@ -38,13 +41,44 @@ describe("balances", () => {
     parentPhone: "0202002200",
     parentEmail: "",
     termFee: 350,
+    archivedAt: null,
   };
+  const term = { term: "Term 1", academicYear: "2026/2027" };
 
   it("derives paid, balance, and status from payments", () => {
-    const views = buildStudentViews([student], [pay("P1", 100, "2026-10-01"), pay("P2", 50, "2026-10-02")]);
+    const views = buildStudentViews([student], [pay("P1", 100, "2026-10-01"), pay("P2", 50, "2026-10-02")], term);
     expect(views[0]).toMatchObject({ paid: 150, balance: 200, status: "partial" });
     expect(feeStatus(350, 0)).toBe("owing");
     expect(feeStatus(350, 350)).toBe("paid");
+  });
+
+  it("ignores payments from another term and voided payments", () => {
+    const previous = { ...pay("P0", 350, "2026-06-01"), term: "Term 3", academicYear: "2025/2026" };
+    const voided = {
+      ...pay("P9", 200, "2026-10-03"),
+      status: "void" as const,
+      voidReason: "Wrong student",
+      voidedAt: "2026-10-03T12:00:00.000Z",
+      voidedBy: "user-1",
+    };
+    const views = buildStudentViews([student], [pay("P1", 100, "2026-10-01"), previous, voided], term);
+    expect(views[0]).toMatchObject({ paid: 100, balance: 250, status: "partial" });
+    const history = annotatePayments([student], [pay("P1", 100, "2026-10-01"), voided]);
+    expect(history).toHaveLength(2);
+    expect(history.find((payment) => payment.id === "P9")).toMatchObject({ status: "void", balanceAfter: null, voidReason: "Wrong student" });
+  });
+
+  it("keeps an archived student's current-term payments in the balance", () => {
+    const archived = { ...student, archivedAt: "2026-10-04T00:00:00.000Z" };
+    const views = buildStudentViews([archived], [pay("P1", 100, "2026-10-01")], term);
+    expect(views[0]).toMatchObject({ paid: 100, balance: 250, archivedAt: archived.archivedAt });
+  });
+
+  it("blocks deleting a student who has payment history", () => {
+    expect(studentRemovalBlock("S1", [pay("P1", 100, "2026-10-01")])).toMatch(/Archive them/);
+    expect(studentRemovalBlock("S2", [pay("P1", 100, "2026-10-01")])).toBeNull();
+    expect(() => validateVoidReason("  ")).toThrow(/void reason/i);
+    expect(validateVoidReason("  Duplicate receipt  ")).toBe("Duplicate receipt");
   });
 
   it("fills a reminder template from the student balance", () => {
@@ -109,6 +143,9 @@ describe("routing", () => {
     expect(decideRedirect({ pathname: "/admin", demo: "", signedIn: true, supabaseConfigured: true, admin: true })).toBeNull();
     expect(decideRedirect({ pathname: "/app", demo: "", signedIn: true, supabaseConfigured: true })).toBeNull();
     expect(decideRedirect({ pathname: "/api/sms/send", demo: "", signedIn: false, supabaseConfigured: true })).toBeNull();
+    expect(decideRedirect({ pathname: "/privacy", demo: "", signedIn: false, supabaseConfigured: true })).toBeNull();
+    expect(decideRedirect({ pathname: "/terms", demo: "", signedIn: false, supabaseConfigured: true })).toBeNull();
+    expect(decideRedirect({ pathname: "/privacy", demo: "", signedIn: true, supabaseConfigured: true })).toBeNull();
   });
 });
 
@@ -129,10 +166,12 @@ describe("admin totals", () => {
           created_at: "2026-10-01",
         },
       ],
-      [{ school_id: "s1" }, { school_id: "s1" }],
+      [{ school_id: "s1" }, { school_id: "s1" }, { school_id: "s1", archived_at: "2026-10-04T00:00:00.000Z" }],
       [
-        { school_id: "s1", amount: "10.50" },
-        { school_id: "s1", amount: 4.5 },
+        { school_id: "s1", amount: "10.50", term: "Term 1", academic_year: "2026/2027", status: "recorded" },
+        { school_id: "s1", amount: 4.5, term: "Term 1", academic_year: "2026/2027", status: "recorded" },
+        { school_id: "s1", amount: 90, term: "Term 3", academic_year: "2025/2026", status: "recorded" },
+        { school_id: "s1", amount: 20, term: "Term 1", academic_year: "2026/2027", status: "void" },
       ],
     );
     expect(rows[0]).toMatchObject({ studentCount: 2, feesCollected: 15, academicYear: "2026/2027" });
@@ -151,5 +190,11 @@ function pay(id: string, amount: number, paidOn: string): PaymentRecord {
     txnId: id,
     notes: "",
     createdAt: `${paidOn}T00:00:00.000Z`,
+    term: "Term 1",
+    academicYear: "2026/2027",
+    status: "recorded",
+    voidReason: "",
+    voidedAt: null,
+    voidedBy: null,
   };
 }

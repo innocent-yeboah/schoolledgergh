@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button, EmptyState, Field, Modal, SelectInput, StatusBadge, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
-import { CLASSES, DEFAULT_TPL_REMINDER, feeForClass, fillTemplate, reminderVars, studentName } from "@/lib/domain";
+import { CLASSES, DEFAULT_TPL_REMINDER, feeForClass, fillTemplate, reminderVars, studentHasPaymentHistory, studentName } from "@/lib/domain";
 import { formatCedis } from "@/lib/format";
 import { whatsAppLink } from "@/lib/phone";
 import type { FeeStatus, StudentView } from "@/lib/types";
@@ -21,16 +21,18 @@ export default function StudentsPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const [open, setOpen] = useState(false);
+  const [roll, setRoll] = useState<"active" | "archived">("active");
   const [selected, setSelected] = useState<StudentView | null>(null);
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return ledger.students.filter((student) => {
+      const onRoll = roll === "archived" ? Boolean(student.archivedAt) : !student.archivedAt;
       const haystack = `${student.firstName} ${student.lastName} ${student.id}`.toLowerCase();
       const matchesQuery = !needle || haystack.includes(needle);
       const matchesFilter = filter === "all" || student.status === filter;
-      return matchesQuery && matchesFilter;
+      return onRoll && matchesQuery && matchesFilter;
     });
-  }, [filter, ledger.students, query]);
+  }, [filter, ledger.students, query, roll]);
 
   return (
     <div className="grid gap-4">
@@ -38,6 +40,13 @@ export default function StudentsPage() {
         <Button type="button" onClick={() => setOpen(true)}>Add student</Button>
       </div>
       <TextInput placeholder="Search name or ID" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search students" />
+      <div className="flex gap-2 overflow-x-auto">
+        {(["active", "archived"] as const).map((item) => (
+          <button key={item} type="button" className={`min-h-12 rounded-xl px-4 font-semibold ${roll === item ? "bg-forest-800 text-white" : "bg-white text-ink-700"}`} onClick={() => setRoll(item)}>
+            {item === "active" ? "On the roll" : "Archived"}
+          </button>
+        ))}
+      </div>
       <div className="flex gap-2 overflow-x-auto">
         {filters.map((item) => (
           <button key={item.id} type="button" className={`min-h-12 rounded-xl px-4 font-semibold ${filter === item.id ? "bg-forest-800 text-white" : "bg-white text-ink-700"}`} onClick={() => setFilter(item.id)}>
@@ -54,7 +63,10 @@ export default function StudentsPage() {
                   <p className="text-lg font-semibold">{studentName(student)}</p>
                   <p className="font-mono text-xs text-ink-400">{student.id} · {student.className}</p>
                 </div>
-                <StatusBadge status={student.status} />
+                <div className="flex flex-col items-end gap-1">
+                  <StatusBadge status={student.status} />
+                  {student.archivedAt ? <span className="rounded-full bg-mint-100 px-2.5 py-1 font-mono text-[11px] font-bold text-ink-700">Archived</span> : null}
+                </div>
               </div>
               <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
                 <div><dt className="text-ink-400">Fee</dt><dd className="font-semibold">{formatCedis(student.termFee)}</dd></div>
@@ -63,11 +75,11 @@ export default function StudentsPage() {
               </dl>
             </button>
             <div className="mt-3 flex gap-2">
-              {student.balance > 0 ? <Link href={`/app/fees?student=${student.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white">Record payment</Link> : null}
-              <WhatsAppButton student={student} />
+              {!student.archivedAt && student.balance > 0 ? <Link href={`/app/fees?student=${student.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white">Record payment</Link> : null}
+              {!student.archivedAt ? <WhatsAppButton student={student} /> : null}
             </div>
           </article>
-        )) : <EmptyState title={ledger.students.length ? "No matching students" : "No students yet"} body={ledger.students.length ? "Try another filter." : "Add the first student to start tracking fees."} />}
+        )) : <EmptyState title={ledger.students.length ? "No matching students" : "No students yet"} body={ledger.students.length ? "Try another filter, or open Archived to see students who left the roll." : "Add the first student to start tracking fees."} />}
       </div>
       {open ? <AddStudent onClose={() => setOpen(false)} /> : null}
       {selected ? <StudentDetail student={selected} onClose={() => setSelected(null)} /> : null}
@@ -177,6 +189,7 @@ function AddStudent({ onClose }: { onClose: () => void }) {
 
 function StudentDetail({ student, onClose }: { student: StudentView; onClose: () => void }) {
   const ledger = useLedger();
+  const hasHistory = studentHasPaymentHistory(student.id, ledger.payments);
   return (
     <Modal title={studentName(student)} subtitle={`${student.id} · ${student.className} · ${student.gender}`} onClose={onClose}>
       <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -188,18 +201,40 @@ function StudentDetail({ student, onClose }: { student: StudentView; onClose: ()
         <p><strong>Phone:</strong> {student.parentPhone}</p>
         {student.parentEmail ? <p><strong>Email:</strong> {student.parentEmail}</p> : null}
         <p><strong>Last payment:</strong> {student.lastPaymentOn || "—"} {student.lastMethod ? `· ${student.lastMethod}` : ""}</p>
+        {student.archivedAt ? <p><strong>Archived.</strong> Their payments still count in this term’s totals and stay in the payment history.</p> : null}
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="button" variant="danger" onClick={async () => {
-          if (!window.confirm(`Remove ${studentName(student)}? Payment history stays.`)) return;
-          try {
-            await ledger.removeStudent(student.id);
-            onClose();
-          } catch {
-            // Banner shows the error.
-          }
-        }}>Remove</Button>
-        <Link href={`/app/fees?student=${student.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white" onClick={onClose}>Record payment</Link>
+        {student.archivedAt ? (
+          <Button type="button" onClick={async () => {
+            try {
+              await ledger.restoreStudent(student.id);
+              onClose();
+            } catch {
+              // Banner shows the error.
+            }
+          }}>Restore to roll</Button>
+        ) : hasHistory ? (
+          <Button type="button" variant="danger" onClick={async () => {
+            if (!window.confirm(`Archive ${studentName(student)}? They leave the active roll. Their payments stay in this term’s totals and in the audit history.`)) return;
+            try {
+              await ledger.archiveStudent(student.id);
+              onClose();
+            } catch {
+              // Banner shows the error.
+            }
+          }}>Archive</Button>
+        ) : (
+          <Button type="button" variant="danger" onClick={async () => {
+            if (!window.confirm(`Remove ${studentName(student)}? They have no payment history.`)) return;
+            try {
+              await ledger.removeStudent(student.id);
+              onClose();
+            } catch {
+              // Banner shows the error.
+            }
+          }}>Remove</Button>
+        )}
+        {!student.archivedAt ? <Link href={`/app/fees?student=${student.id}`} className="inline-flex min-h-12 items-center rounded-xl bg-forest-800 px-4 font-semibold text-white" onClick={onClose}>Record payment</Link> : null}
       </div>
     </Modal>
   );

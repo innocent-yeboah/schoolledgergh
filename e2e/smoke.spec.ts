@@ -67,12 +67,12 @@ test("login page supports sign-in, registration, and password reset", async ({ p
 
   const support = page.getByRole("link", { name: /WhatsApp support/ });
   await expect(support).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+$/);
-  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "#");
-  await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "#");
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+  await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
   await expect(page.getByText(/© \d{4} SchoolLedger GH/)).toBeVisible();
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(visibleText("Automatic SMS reminders to parents")).toBeVisible();
+  await expect(visibleText("Fee reminders via WhatsApp and SMS")).toBeVisible();
   await expect(visibleText("Real-time balances in GH₵")).toBeVisible();
   await expect(visibleText("Receipts for every payment")).toBeVisible();
   await expect(visibleText("Mobile Money and Paystack payments")).toBeVisible();

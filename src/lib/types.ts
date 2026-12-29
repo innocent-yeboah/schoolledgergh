@@ -1,5 +1,12 @@
 export type FeeStatus = "paid" | "partial" | "owing";
 
+export type PaymentStatus = "recorded" | "void";
+
+export type TermScope = {
+  term: string;
+  academicYear: string;
+};
+
 export type MessageChannel = "whatsapp" | "sms" | "email";
 
 export type MessageStatus = "opened" | "sent" | "failed";
@@ -32,6 +39,7 @@ export type StudentRecord = {
   parentPhone: string;
   parentEmail: string;
   termFee: number;
+  archivedAt: string | null;
 };
 
 export type PaymentRecord = {
@@ -45,6 +53,12 @@ export type PaymentRecord = {
   txnId: string;
   notes: string;
   createdAt: string;
+  term: string;
+  academicYear: string;
+  status: PaymentStatus;
+  voidReason: string;
+  voidedAt: string | null;
+  voidedBy: string | null;
 };
 
 export type FeedingRecord = {

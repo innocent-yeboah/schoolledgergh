@@ -8,22 +8,26 @@ import { formatCedis, roundMoney } from "@/lib/format";
 
 export default function DashboardPage() {
   const { students, payments, school } = useLedger();
+  const activeStudents = students.filter((student) => !student.archivedAt);
+  const archivedCount = students.length - activeStudents.length;
   const expected = roundMoney(students.reduce((sum, student) => sum + student.termFee, 0));
   const collected = roundMoney(students.reduce((sum, student) => sum + student.paid, 0));
   const outstanding = roundMoney(expected - collected);
-  const owing = students.filter((student) => student.status !== "paid").length;
+  const owing = activeStudents.filter((student) => student.status !== "paid").length;
   const rate = school?.feedingFee ?? 0;
   const rollups = classRollups(students);
-  const recent = annotatePayments(students, payments).slice(0, 5);
+  const recent = annotatePayments(students, payments)
+    .filter((payment) => !school || (payment.term === school.term && payment.academicYear === school.academicYear))
+    .slice(0, 5);
   const percent = expected > 0 ? Math.round((collected / expected) * 100) : 0;
 
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Expected" value={formatCedis(expected)} detail={`${students.length} students`} />
-        <Stat label="Collected" value={formatCedis(collected)} detail={`${percent}% of fees`} />
+        <Stat label="Expected" value={formatCedis(expected)} detail={`${activeStudents.length} on the roll${archivedCount ? ` · ${archivedCount} archived` : ""}`} />
+        <Stat label="Collected" value={formatCedis(collected)} detail={`${percent}% of fees${school ? ` · ${school.term}` : ""}`} />
         <Stat label="Outstanding" value={formatCedis(outstanding)} detail={`${owing} not fully paid`} tone="red" />
-        <Stat label="Feeding today" value={formatCedis(rate * students.length)} detail={`${formatCedis(rate)} each`} tone="gold" />
+        <Stat label="Feeding today" value={formatCedis(rate * activeStudents.length)} detail={`${formatCedis(rate)} each`} tone="gold" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Fees by class">
@@ -48,7 +52,7 @@ export default function DashboardPage() {
                     <p className="font-semibold">{payment.studentName}</p>
                     <p className="font-mono text-xs text-ink-400">{payment.txnId}</p>
                   </div>
-                  <p className="font-semibold text-forest-800">{formatCedis(payment.amount)}</p>
+                  <p className={`font-semibold ${payment.status === "void" ? "text-ink-400 line-through" : "text-forest-800"}`}>{payment.status === "void" ? "Void · " : ""}{formatCedis(payment.amount)}</p>
                 </li>
               ))}
             </ul>

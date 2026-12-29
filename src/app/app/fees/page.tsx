@@ -28,11 +28,19 @@ function FeesPage() {
   const [txnId, setTxnId] = useState("");
   const [notes, setNotes] = useState("");
   const [receipt, setReceipt] = useState<{ amount: number; txnId: string; method: string; paidOn: string; studentId: string; balanceAfter: number } | null>(null);
-  const student = ledger.students.find((item) => item.id === studentId) ?? null;
+  const student = ledger.students.find((item) => item.id === studentId && !item.archivedAt) ?? null;
+  const archivedPreset = ledger.students.find((item) => item.id === studentId && item.archivedAt) ?? null;
   const parsedAmount = Number(amount);
   const previewTxn = txnId.trim() || "Generated on save";
   const balanceAfter = student && Number.isFinite(parsedAmount) ? student.balance - parsedAmount : null;
+  const [earlierTerms, setEarlierTerms] = useState(false);
+  const [voiding, setVoiding] = useState<ReturnType<typeof annotatePayments>[number] | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+  const [voidError, setVoidError] = useState("");
   const history = useMemo(() => annotatePayments(ledger.students, ledger.payments), [ledger.payments, ledger.students]);
+  const scope = ledger.school ? { term: ledger.school.term, academicYear: ledger.school.academicYear } : null;
+  const hasEarlierTerms = Boolean(scope && history.some((payment) => payment.term !== scope.term || payment.academicYear !== scope.academicYear));
+  const visibleHistory = history.filter((payment) => earlierTerms || !scope || (payment.term === scope.term && payment.academicYear === scope.academicYear));
 
   return (
     <div className="grid gap-4">
@@ -69,13 +77,14 @@ function FeesPage() {
           <Field label="Student">
             <SelectInput value={studentId} onChange={(event) => setStudentId(event.target.value)} required>
               <option value="">Select a student</option>
-              {ledger.students.map((item) => (
+              {ledger.students.filter((item) => !item.archivedAt).map((item) => (
                 <option key={item.id} value={item.id} disabled={item.balance <= 0}>
                   {studentName(item)} ({item.className}) {item.balance <= 0 ? "Paid" : `owes ${formatCedis(item.balance)}`}
                 </option>
               ))}
             </SelectInput>
           </Field>
+          {archivedPreset ? <p className="mb-3 rounded-xl bg-gold-100 p-3 text-sm">This student is archived. Restore them on the Students page before recording a payment.</p> : null}
           {student ? (
             <>
               <div className="mb-3 rounded-xl bg-mint-50 p-3 text-sm">
@@ -112,29 +121,80 @@ function FeesPage() {
           </div>
         ) : <EmptyState title="Nothing to preview" body="Choose a student and enter an amount." />}
       </Card>
-      <Card title="Payment history" action={<Button type="button" variant="ghost" onClick={() => downloadCsv(`payments-${todayISO()}.csv`, [["Student", "ID", "Class", "Amount", "Method", "Transaction", "Date", "Balance after", "Note"], ...history.map((payment) => [payment.studentName, payment.studentId, payment.className, payment.amount, payment.method, payment.txnId, payment.paidOn, payment.balanceAfter, payment.notes])])}>Export CSV</Button>}>
-        {history.length ? (
+      <Card
+        title="Payment history"
+        action={<Button type="button" variant="ghost" onClick={() => downloadCsv(`payments-${todayISO()}.csv`, [["Student", "ID", "Class", "Amount", "Method", "Transaction", "Date", "Term", "Academic year", "Status", "Void reason", "Balance after", "Note"], ...visibleHistory.map((payment) => [payment.studentName, payment.studentId, payment.className, payment.amount, payment.method, payment.txnId, payment.paidOn, payment.term, payment.academicYear, payment.status, payment.voidReason, payment.balanceAfter, payment.notes])])}>Export CSV</Button>}
+      >
+        <p className="mb-3 text-sm text-ink-400">
+          {scope ? `Showing ${scope.term} · ${scope.academicYear}. Voided payments stay listed and do not count toward the balance.` : "Showing recorded payments."}
+        </p>
+        {hasEarlierTerms ? (
+          <Button type="button" variant="ghost" className="mb-3" onClick={() => setEarlierTerms((value) => !value)}>
+            {earlierTerms ? "Show this term only" : "Show earlier terms"}
+          </Button>
+        ) : null}
+        {visibleHistory.length ? (
           <ul className="divide-y divide-mint-100">
-            {history.map((payment) => (
-              <li key={payment.id} className="py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold">{payment.studentName}</p>
-                    <p className="text-sm text-ink-400">{payment.className} · {payment.method} · {formatDate(payment.paidOn)}</p>
-                    <p className="font-mono text-xs text-ink-400">{payment.txnId}</p>
-                    {payment.notes ? <p className="text-sm">{payment.notes}</p> : null}
+            {visibleHistory.map((payment) => {
+              const voided = payment.status === "void";
+              return (
+                <li key={payment.id} className="py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className={`font-semibold ${voided ? "text-ink-400 line-through" : ""}`}>{payment.studentName}</p>
+                      <p className="text-sm text-ink-400">{payment.className} · {payment.method} · {formatDate(payment.paidOn)} · {payment.term} {payment.academicYear}</p>
+                      <p className="font-mono text-xs text-ink-400">{payment.txnId}</p>
+                      {payment.notes ? <p className="text-sm">{payment.notes}</p> : null}
+                      {voided ? <p className="mt-1 text-sm text-clay-700">Void: {payment.voidReason || "No reason recorded"}</p> : null}
+                    </div>
+                    <div className="text-right">
+                      {voided ? <p className="mb-1 inline-flex rounded-full bg-clay-100 px-2.5 py-1 font-mono text-[11px] font-bold text-clay-700">Void</p> : null}
+                      <p className={`font-semibold ${voided ? "text-ink-400 line-through" : "text-forest-800"}`}>{formatCedis(payment.amount)}</p>
+                      <p className="text-xs text-ink-400">{payment.balanceAfter == null ? "—" : formatCedis(payment.balanceAfter)}</p>
+                      {!voided ? (
+                        <button type="button" className="mt-2 text-sm font-semibold text-clay-700" onClick={() => { setVoiding(payment); setVoidReason(""); setVoidError(""); }}>
+                          Void payment
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-forest-800">{formatCedis(payment.amount)}</p>
-                    <p className="text-xs text-ink-400">{payment.balanceAfter == null ? "—" : formatCedis(payment.balanceAfter)}</p>
-                  </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
-        ) : <EmptyState title="No payments yet" body="Recorded payments will appear here." />}
+        ) : <EmptyState title={history.length ? "No payments for this term" : "No payments yet"} body={history.length ? "Earlier terms stay on the ledger. Show them if you need the audit history." : "Recorded payments will appear here."} />}
       </Card>
       {receipt && student ? <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} /> : null}
+      {voiding ? (
+        <Modal title="Void payment" subtitle={`${voiding.studentName} · ${formatCedis(voiding.amount)} · ${voiding.txnId}`} onClose={() => setVoiding(null)}>
+          <p className="mb-3 text-sm text-ink-700">The payment stays on the ledger for audit. It will no longer count toward the balance or the collected total.</p>
+          <Field label="Reason">
+            <TextInput value={voidReason} onChange={(event) => { setVoidReason(event.target.value); setVoidError(""); }} required placeholder="Why this payment is being voided" />
+          </Field>
+          {voidError ? <p role="alert" className="mb-3 text-sm font-semibold text-clay-700">{voidError}</p> : null}
+          <Button
+            type="button"
+            variant="danger"
+            className="w-full"
+            onClick={async () => {
+              if (!voidReason.trim()) {
+                setVoidError("A void reason is required.");
+                return;
+              }
+              try {
+                await ledger.voidPayment(voiding.id, voidReason);
+                setVoiding(null);
+                setVoidReason("");
+                setVoidError("");
+              } catch (error) {
+                setVoidError(error instanceof Error ? error.message : "The payment was not voided.");
+              }
+            }}
+          >
+            Void payment
+          </Button>
+        </Modal>
+      ) : null}
     </div>
   );
 }
