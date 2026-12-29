@@ -11,6 +11,8 @@ This repository replaces the original single-file `index.html` app. It does **no
 - Add students and set a fee per class, with an optional fee override.
 - Record a payment with method, note, date, and transaction ID. The amount paid and the balance are the sum of payment rows.
 - See Paid, Partial, and Owing, and search or filter the roll.
+- Open the defaulters list for the current term, filter by class or minimum balance, send a WhatsApp reminder, copy a bulk reminder list, or export CSV.
+- Upload a Mobile Money statement CSV, review suggested student matches, and post confirmed incoming credits as MoMo payments.
 - Mark daily feeding fees, including “mark all paid today”.
 - Export payments, the message log, and the admin school list as CSV.
 - Edit WhatsApp reminder and receipt templates.
@@ -140,7 +142,9 @@ The schema and policies live in:
 
 `supabase/migrations/20261228160000_term_scoped_voids_and_student_archive.sql`
 
-The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. Apply all three, in that order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
+`supabase/migrations/20261229100000_momo_statement_imports.sql`
+
+The first file creates `profiles`, `schools`, `students`, `payments`, `feeding_marks`, and `message_log`. The second adds `payment_links` for Paystack checkouts. The third stamps each payment with a term, adds void columns, and stops a student with payment history from being deleted. The fourth adds `statement_imports` and `statement_import_rows` so a bursar can audit each MoMo CSV upload. Apply all four, in that order. They enable and force row level security. Authenticated users can touch only the school tied to their login. `anon` has no table grants and no policies. `student_fee_status` is a `security_invoker` view: paid amount and balance are `term_fee` minus the recorded payments for the school's current term. Voided payments stay on the ledger and do not count. There is no `paid` column to overwrite, and there is no SMS or Paystack key column.
 
 The third file backfills existing payment rows with the school's current term and academic year. It does not delete payment rows. Apply it to staging, check a school's balances, and only then apply the same file to production. This repo does not run that step.
 

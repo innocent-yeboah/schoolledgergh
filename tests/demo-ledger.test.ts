@@ -63,6 +63,28 @@ describe("demo ledger corrections", () => {
     });
   });
 
+  it("rejects a second payment with the same MoMo transaction ID", () => {
+    const demo = new DemoLedger();
+    demo.recordPayment({
+      studentId: "S-ESI",
+      amount: 50,
+      method: "MTN Mobile Money",
+      paidOn: "2026-12-12",
+      txnId: "MM-DUP-1",
+      notes: "First import",
+    });
+    expect(() =>
+      demo.recordPayment({
+        studentId: "S-KOF",
+        amount: 50,
+        method: "MTN Mobile Money",
+        paidOn: "2026-12-12",
+        txnId: "MM-DUP-1",
+        notes: "Re-upload",
+      }),
+    ).toThrow(/already been used/);
+  });
+
   it("refuses to delete a student with payments and keeps archived payments in the total", () => {
     const demo = new DemoLedger();
     expect(() => demo.removeStudent("S-KOJO")).toThrow(/Archive them/);

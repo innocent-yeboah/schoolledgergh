@@ -29,6 +29,18 @@ export default function DashboardPage() {
         <Stat label="Outstanding" value={formatCedis(outstanding)} detail={`${owing} not fully paid`} tone="red" />
         <Stat label="Feeding today" value={formatCedis(rate * activeStudents.length)} detail={`${formatCedis(rate)} each`} tone="gold" />
       </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Link href="/app/defaulters" className="rounded-2xl border border-mint-200 bg-white p-4 shadow-sm">
+          <p className="font-mono text-[11px] font-semibold tracking-wide text-ink-400 uppercase">Defaulters</p>
+          <p className="mt-1 font-display text-xl font-semibold">Who still owes this term</p>
+          <p className="mt-1 text-sm text-ink-400">Filter by class, send WhatsApp reminders, export the list.</p>
+        </Link>
+        <Link href="/app/momo" className="rounded-2xl border border-mint-200 bg-white p-4 shadow-sm">
+          <p className="font-mono text-[11px] font-semibold tracking-wide text-ink-400 uppercase">MoMo statement</p>
+          <p className="mt-1 font-display text-xl font-semibold">Match incoming payments</p>
+          <p className="mt-1 text-sm text-ink-400">Upload a CSV, review matches, and post confirmed fees.</p>
+        </Link>
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Fees by class">
           {rollups.length ? rollups.map((row) => (

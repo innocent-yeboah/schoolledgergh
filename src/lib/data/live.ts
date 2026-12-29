@@ -15,6 +15,8 @@ import {
 import { prepareLedgerCacheForUser } from "@/lib/data/cache";
 import { createId, createTxnId } from "@/lib/format";
 import { clearPendingSchool, readPendingSchool } from "@/lib/mode";
+import type { StatementImportRecord } from "@/lib/momo/types";
+import type { StatementProvider } from "@/lib/momo/parse";
 import type {
   FeedingRecord,
   LedgerSnapshot,
@@ -88,6 +90,18 @@ type MessageRow = {
   student_label: string;
   txn_id: string;
   status: MessageRecord["status"];
+  created_at: string;
+};
+
+type ImportRow = {
+  id: string;
+  file_name: string;
+  provider: StatementProvider;
+  row_count: number;
+  matched_count: number;
+  posted_count: number;
+  skipped_count: number;
+  already_recorded_count: number;
   created_at: string;
 };
 
@@ -237,8 +251,81 @@ export class LiveLedger {
       academic_year: school.academicYear,
     };
     const { data, error } = await this.client.from("payments").insert(row).select("*").single();
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(paymentWriteError(error.message));
     return mapPayment(data as PaymentRow);
+  }
+
+  async listStatementImports(school: SchoolProfile): Promise<StatementImportRecord[]> {
+    const { data, error } = await this.client
+      .from("statement_imports")
+      .select("id, file_name, provider, row_count, matched_count, posted_count, skipped_count, already_recorded_count, created_at")
+      .eq("user_id", school.userId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as ImportRow[]).map(mapImport);
+  }
+
+  async saveStatementImport(
+    school: SchoolProfile,
+    input: {
+      fileName: string;
+      provider: StatementProvider;
+      rowCount: number;
+      matchedCount: number;
+      postedCount: number;
+      skippedCount: number;
+      alreadyRecordedCount: number;
+      rows: Array<{
+        txnId: string;
+        amount: number;
+        paidOn: string;
+        narration: string;
+        payerPhone: string;
+        studentId: string | null;
+        outcome: "posted" | "skipped" | "already_recorded" | "unmatched";
+        confidence: string;
+        reason: string;
+      }>;
+    },
+  ): Promise<StatementImportRecord> {
+    const { data, error } = await this.client
+      .from("statement_imports")
+      .insert({
+        school_id: school.id,
+        user_id: school.userId,
+        file_name: input.fileName,
+        provider: input.provider,
+        row_count: input.rowCount,
+        matched_count: input.matchedCount,
+        posted_count: input.postedCount,
+        skipped_count: input.skippedCount,
+        already_recorded_count: input.alreadyRecordedCount,
+      })
+      .select("id, file_name, provider, row_count, matched_count, posted_count, skipped_count, already_recorded_count, created_at")
+      .single();
+    if (error) throw new Error(error.message);
+    const saved = mapImport(data as ImportRow);
+    if (input.rows.length) {
+      const { error: rowError } = await this.client.from("statement_import_rows").insert(
+        input.rows.map((row) => ({
+          import_id: saved.id,
+          school_id: school.id,
+          user_id: school.userId,
+          txn_id: row.txnId,
+          amount: row.amount,
+          paid_on: row.paidOn,
+          narration: row.narration.slice(0, 500),
+          payer_phone: row.payerPhone.slice(0, 32),
+          student_id: row.studentId,
+          outcome: row.outcome,
+          confidence: row.confidence,
+          reason: row.reason.slice(0, 500),
+        })),
+      );
+      if (rowError) throw new Error(rowError.message);
+    }
+    return saved;
   }
 
   async markFeeding(school: SchoolProfile, studentId: string, date: string): Promise<"marked" | "already"> {
@@ -423,6 +510,27 @@ function studentDeleteError(message: string): string {
     return "This student has payment history. Archive them instead of deleting. Their payments stay in the term totals.";
   }
   return message;
+}
+
+function paymentWriteError(message: string): string {
+  if (/duplicate|unique|payments_txn_unique|23505/i.test(message)) {
+    return "That transaction ID has already been used.";
+  }
+  return message;
+}
+
+function mapImport(row: ImportRow): StatementImportRecord {
+  return {
+    id: row.id,
+    fileName: row.file_name,
+    provider: row.provider,
+    rowCount: row.row_count,
+    matchedCount: row.matched_count,
+    postedCount: row.posted_count,
+    skippedCount: row.skipped_count,
+    alreadyRecordedCount: row.already_recorded_count,
+    createdAt: row.created_at,
+  };
 }
 
 function asFeeMap(value: unknown): Record<string, number> {

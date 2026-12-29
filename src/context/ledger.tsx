@@ -8,6 +8,9 @@ import { clearOfflineLedgerStorage, prepareLedgerCacheForUser, readLastLedgerCac
 import { LiveLedger } from "@/lib/data/live";
 import { DemoLedger } from "@/lib/demo/store";
 import { buildStudentViews, onActiveRoll, termScope } from "@/lib/domain";
+import { paymentMethodFor } from "@/lib/momo/parse";
+import type { ImportDecision, ImportPostResult, StatementImportRecord } from "@/lib/momo/types";
+import type { StatementProvider } from "@/lib/momo/parse";
 import { RouteStatus } from "@/components/route-status";
 import { errorMessage, isNetworkError } from "@/lib/format";
 import { readAppMode, writeAppMode } from "@/lib/mode";
@@ -42,6 +45,12 @@ type LedgerContextValue = {
   markFeeding: (studentId: string, date: string) => Promise<void>;
   markAllFeeding: (date: string) => Promise<void>;
   logMessage: (input: NewMessageInput) => Promise<void>;
+  listMomoImports: () => Promise<StatementImportRecord[]>;
+  postMomoImport: (input: {
+    fileName: string;
+    provider: StatementProvider;
+    decisions: ImportDecision[];
+  }) => Promise<ImportPostResult>;
   resetDemo: () => void;
   signOut: () => Promise<void>;
 };
@@ -413,6 +422,125 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
           notify(errorMessage(error), "err");
           throw error;
         }
+      },
+      async listMomoImports() {
+        if (!snapshot.school) return [];
+        if (mode === "demo") return demoRef.current?.listStatementImports() ?? [];
+        return liveRef.current?.listStatementImports(snapshot.school) ?? [];
+      },
+      async postMomoImport(input) {
+        if (!snapshot.school) throw new Error("Create the school first.");
+        assertWritable();
+        const recorded = new Set(snapshot.payments.map((payment) => payment.txnId.trim()));
+        let currentStudents = snapshot.students;
+        let currentPayments = snapshot.payments;
+        const method = paymentMethodFor(input.provider);
+        let posted = 0;
+        let skipped = 0;
+        let alreadyRecorded = 0;
+        const errors: string[] = [];
+        const auditRows: Array<{
+          txnId: string;
+          amount: number;
+          paidOn: string;
+          narration: string;
+          payerPhone: string;
+          studentId: string | null;
+          outcome: "posted" | "skipped" | "already_recorded" | "unmatched";
+          confidence: string;
+          reason: string;
+        }> = [];
+
+        for (const decision of input.decisions) {
+          if (recorded.has(decision.txnId.trim())) {
+            alreadyRecorded += 1;
+            auditRows.push({ ...decision, outcome: "already_recorded", studentId: decision.studentId });
+            continue;
+          }
+          if (decision.action !== "post" || !decision.studentId) {
+            skipped += 1;
+            auditRows.push({
+              ...decision,
+              outcome: decision.studentId ? "skipped" : "unmatched",
+            });
+            continue;
+          }
+          try {
+            if (mode === "demo") {
+              demoRef.current!.recordPayment({
+                studentId: decision.studentId,
+                amount: decision.amount,
+                method,
+                paidOn: decision.paidOn,
+                txnId: decision.txnId,
+                notes: `MoMo import: ${decision.narration}`.slice(0, 240),
+              });
+            } else {
+              await liveRef.current!.recordPayment(snapshot.school, currentStudents, currentPayments, {
+                studentId: decision.studentId,
+                amount: decision.amount,
+                method,
+                paidOn: decision.paidOn,
+                txnId: decision.txnId,
+                notes: `MoMo import: ${decision.narration}`.slice(0, 240),
+              });
+            }
+            recorded.add(decision.txnId.trim());
+            posted += 1;
+            auditRows.push({ ...decision, outcome: "posted" });
+            if (mode === "live") {
+              const loaded = await liveRef.current!.load();
+              currentPayments = loaded.snapshot.payments;
+              currentStudents = loaded.snapshot.students;
+            } else {
+              const loaded = demoRef.current!.load();
+              currentPayments = loaded.payments;
+              currentStudents = loaded.students;
+            }
+          } catch (error) {
+            const message = errorMessage(error);
+            if (/already been used|duplicate|unique/i.test(message)) {
+              alreadyRecorded += 1;
+              recorded.add(decision.txnId.trim());
+              auditRows.push({ ...decision, outcome: "already_recorded" });
+            } else {
+              skipped += 1;
+              errors.push(`${decision.txnId}: ${message}`);
+              auditRows.push({ ...decision, outcome: "skipped", reason: message });
+            }
+          }
+        }
+
+        const matchedCount = input.decisions.filter((row) => row.studentId).length;
+        try {
+          if (mode === "demo") {
+            demoRef.current?.saveStatementImport({
+              fileName: input.fileName,
+              provider: input.provider,
+              rowCount: input.decisions.length,
+              matchedCount,
+              postedCount: posted,
+              skippedCount: skipped,
+              alreadyRecordedCount: alreadyRecorded,
+            });
+            await afterDemo(`Posted ${posted} MoMo payment${posted === 1 ? "" : "s"}.`);
+          } else {
+            await liveRef.current?.saveStatementImport(snapshot.school, {
+              fileName: input.fileName,
+              provider: input.provider,
+              rowCount: input.decisions.length,
+              matchedCount,
+              postedCount: posted,
+              skippedCount: skipped,
+              alreadyRecordedCount: alreadyRecorded,
+              rows: auditRows,
+            });
+            await afterLive(`Posted ${posted} MoMo payment${posted === 1 ? "" : "s"}.`);
+          }
+        } catch (error) {
+          notify(`Payments were processed, but the import audit was not saved: ${errorMessage(error)}`, "err");
+        }
+        return { posted, skipped, alreadyRecorded, errors };
       },
       resetDemo() {
         if (mode !== "demo") return;

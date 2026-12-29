@@ -218,7 +218,30 @@ describe("school ledger RLS", () => {
     await asUser(db, USER_A, async () => {
       const untouched = await db.query<{ status: string }>(`select status from public.payments where id = 'P1'`);
       expect(untouched.rows[0].status).toBe("recorded");
+      const schoolB = "00000000-0000-4000-8000-000000000099";
+      const imported = await db.query<{ id: string; school_id: string }>(
+        `insert into public.statement_imports (school_id, user_id, file_name, provider, row_count, matched_count, posted_count, skipped_count, already_recorded_count)
+         values ('${schoolB}', '${USER_B}', 'momo.csv', 'mtn', 3, 2, 1, 1, 1)
+         returning id, school_id::text`,
+      );
+      expect(imported.rows[0].school_id).toBe(schoolA);
+      await db.exec(`
+        insert into public.statement_import_rows (import_id, school_id, user_id, txn_id, amount, paid_on, narration, outcome, confidence, reason)
+        values ('${imported.rows[0].id}', '${schoolB}', '${USER_B}', 'MM-1', 250, '2026-12-01', 'Ama Owusu', 'posted', 'high', 'Matched Ama Owusu');
+      `);
     });
+
+    await asUser(db, USER_B, async () => {
+      const imports = await db.query("select id from public.statement_imports");
+      const rows = await db.query("select id from public.statement_import_rows");
+      expect(imports.rows).toEqual([]);
+      expect(rows.rows).toEqual([]);
+    });
+
+    await db.exec("reset role");
+    await db.exec("set role anon");
+    await expect(db.query("select * from public.statement_imports")).rejects.toThrow();
+    await db.exec("reset role");
 
     await db.close();
   });

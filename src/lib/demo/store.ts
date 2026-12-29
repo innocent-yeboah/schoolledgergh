@@ -15,6 +15,8 @@ import {
   validateVoidReason,
 } from "@/lib/domain";
 import { createId, createTxnId, todayISO } from "@/lib/format";
+import type { StatementProvider } from "@/lib/momo/parse";
+import type { StatementImportRecord } from "@/lib/momo/types";
 import type {
   FeedingRecord,
   LedgerSnapshot,
@@ -29,6 +31,7 @@ import type {
 } from "@/lib/types";
 
 const KEY = "slgh.demo.school.v1";
+const IMPORT_KEY = "slgh.demo.momo-imports.v1";
 
 export function createDemoSnapshot(now = new Date()): LedgerSnapshot {
   const period = suggestedAcademicPeriod(now);
@@ -303,8 +306,38 @@ export class DemoLedger {
     return structuredClone(row);
   }
 
+  listStatementImports(): StatementImportRecord[] {
+    return readImports();
+  }
+
+  saveStatementImport(input: {
+    fileName: string;
+    provider: StatementProvider;
+    rowCount: number;
+    matchedCount: number;
+    postedCount: number;
+    skippedCount: number;
+    alreadyRecordedCount: number;
+  }): StatementImportRecord {
+    const row: StatementImportRecord = {
+      id: createId("IMP"),
+      fileName: input.fileName,
+      provider: input.provider,
+      rowCount: input.rowCount,
+      matchedCount: input.matchedCount,
+      postedCount: input.postedCount,
+      skippedCount: input.skippedCount,
+      alreadyRecordedCount: input.alreadyRecordedCount,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [row, ...readImports()].slice(0, 20);
+    localStorage.setItem(IMPORT_KEY, JSON.stringify(next));
+    return row;
+  }
+
   reset(): void {
     this.snapshot = createDemoSnapshot();
+    localStorage.removeItem(IMPORT_KEY);
     this.persist();
   }
 
@@ -315,6 +348,17 @@ export class DemoLedger {
 
   private persist(): void {
     localStorage.setItem(KEY, JSON.stringify(this.snapshot));
+  }
+}
+
+function readImports(): StatementImportRecord[] {
+  try {
+    const raw = localStorage.getItem(IMPORT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as StatementImportRecord[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 

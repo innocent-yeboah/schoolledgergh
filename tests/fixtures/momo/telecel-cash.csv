@@ -1,0 +1,6 @@
+Telecel Cash - SYNTHETIC EXAMPLE
+Receipt NO,Completion time,Initiation Time,Details,Transaction Status,Paid In,Withdrawn,Balance,Opposite Party
+SYN-TEL-FEE-1,2026-12-04 09:00:00,2026-12-04 08:59:55,P2P transfer received,Completed,350,0,350,0555003300 - Kwame Boateng
+SYN-TEL-FEE-2,2026-12-04 10:30:00,2026-12-04 10:29:55,GhIPSS P2P transfer to 0240000012,Completed,0,200,150,0240000012 - Kwame Aidoo
+SYN-TEL-FEE-3,2026-12-04 10:30:00,2026-12-04 10:29:55,Transfer fee,Completed,0,1.5,148.50,Telecel Cash
+SYN-TEL-FEE-4,2026-12-05 11:00:00,2026-12-05 10:59:55,P2P transfer received,Completed,100.00,0,248.50,0202002200 - Yaa Owusu

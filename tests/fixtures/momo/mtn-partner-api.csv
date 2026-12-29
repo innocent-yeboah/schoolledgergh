@@ -1,0 +1,5 @@
+Transaction ID,Date,Type,Status,Amount,Currency,External ID
+partner-1001,2026-12-03T08:15:00Z,CREDIT,SUCCESSFUL,250.00,GHS,Ama Owusu fees
+partner-1002,2026-12-03T09:00:00Z,DEBIT,SUCCESSFUL,40.00,GHS,Airtime
+partner-1003,2026-12-03T10:22:00Z,CREDIT,FAILED,100.00,GHS,Failed top-up
+partner-1004,03/12/2026,CREDIT,SUCCESSFUL,"1,200.50",GHS,Bulk fees
