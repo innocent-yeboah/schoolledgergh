@@ -7,7 +7,7 @@ import { PwaRegister } from "@/components/pwa";
 import { suggestedAcademicPeriod } from "@/lib/academic";
 import { friendlyAuth, loginErrorFromQuery, RESET_EMAIL_SENT, sendPasswordReset } from "@/lib/auth/password-reset";
 import { prepareLedgerCacheForUser } from "@/lib/data/cache";
-import { demoModeEnabled, savePendingSchool, writeAppMode } from "@/lib/mode";
+import { clearPendingSchool, demoModeEnabled, pendingSchoolMetadata, readPendingSchool, savePendingSchool, writeAppMode } from "@/lib/mode";
 import { createClient } from "@/lib/supabase/client";
 import { publicSupabaseConfig, supportWhatsApp } from "@/lib/supabase/env";
 
@@ -159,6 +159,7 @@ function LoginScreen({ linkError }: { linkError: string }) {
       if (signError) throw new Error(friendlyAuth(signError.message));
       if (signIn.user) prepareLedgerCacheForUser(signIn.user.id);
       writeAppMode(null);
+      await finishPendingRegistration();
       void fetch("/api/session/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "sign_in" }) });
       const response = await fetch("/api/admin/me");
       const body = (await response.json()) as { admin?: boolean };
@@ -184,43 +185,41 @@ function LoginScreen({ linkError }: { linkError: string }) {
     setPending(true);
     try {
       const supabase = createClient();
-      const { data, error: signError } = await supabase.auth.signUp({
+      const pendingSchool = {
+        name: register.school.trim(),
+        adminName: register.name.trim(),
+        phone: register.phone.trim(),
         email: register.email.trim(),
+        term: register.term.trim(),
+        academicYear: register.year.trim(),
+      };
+      const { data, error: signError } = await supabase.auth.signUp({
+        email: pendingSchool.email,
         password: register.password,
-        options: { data: { full_name: register.name, phone: register.phone } },
+        options: {
+          data: {
+            full_name: pendingSchool.adminName,
+            phone: pendingSchool.phone,
+            ...pendingSchoolMetadata(pendingSchool),
+          },
+        },
       });
       if (signError) throw new Error(signError.message);
-      const pendingSchool = {
-        name: register.school,
-        adminName: register.name,
-        phone: register.phone,
-        email: register.email.trim(),
-        term: register.term,
-        academicYear: register.year,
-      };
+      savePendingSchool(pendingSchool);
       if (!data.session) {
-        savePendingSchool(pendingSchool);
-        setNotice("Check your email to confirm the account, then sign in. Your school details stay on this device until then.");
+        setNotice("Check your email to confirm the account, then sign in on any device. Your school is saved with the account and will be created when you sign in.");
         focusSoon("form-notice");
         return;
       }
-      const { error: insertError } = await supabase.from("schools").insert({
-        user_id: data.user?.id,
-        name: pendingSchool.name,
-        admin_name: pendingSchool.adminName,
-        phone: pendingSchool.phone,
-        email: pendingSchool.email,
-        term: pendingSchool.term,
-        academic_year: pendingSchool.academicYear,
-        class_fees: {},
-      });
-      if (insertError) {
-        savePendingSchool(pendingSchool);
-        throw new Error(`The account was created, but the school was not saved: ${insertError.message}`);
+      const completed = await finishPendingRegistration();
+      if (!completed.hasSchool) {
+        throw new Error("The account was created, but the school was not saved. Sign in again to finish setup.");
       }
       writeAppMode(null);
       if (data.user) prepareLedgerCacheForUser(data.user.id);
-      router.push("/app");
+      const adminResponse = await fetch("/api/admin/me");
+      const adminBody = (await adminResponse.json()) as { admin?: boolean };
+      router.push(adminBody.admin ? "/admin" : "/app");
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Registration failed.");
@@ -641,6 +640,25 @@ function LoginScreen({ linkError }: { linkError: string }) {
       </section>
     </main>
   );
+}
+
+async function finishPendingRegistration(): Promise<{ hasSchool: boolean }> {
+  const pending = readPendingSchool();
+  try {
+    const response = await fetch("/api/session/complete-registration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pending ? { pending } : {}),
+    });
+    const body = (await response.json().catch(() => null)) as { hasSchool?: boolean } | null;
+    if (response.ok && body?.hasSchool) {
+      clearPendingSchool();
+      return { hasSchool: true };
+    }
+  } catch {
+    // The next authenticated page load tries again.
+  }
+  return { hasSchool: false };
 }
 
 function loginFieldErrors(email: string, password: string): FieldErrors {

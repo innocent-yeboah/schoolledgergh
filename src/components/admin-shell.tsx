@@ -37,6 +37,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </Link>
           <Link href="/admin/tickets" className={`flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold ${isActive(pathname, "/admin/tickets") ? "bg-white/15" : "text-white/70"}`}>Tickets</Link>
           <Link href="/admin/info" className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-white/70">Platform info</Link>
+          {admin.hasSchool ? (
+            <Link href="/app" className="mt-2 flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-gold-100">
+              Open school app
+            </Link>
+          ) : null}
         </nav>
       </aside>
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-mint-200 bg-white px-4 py-3">
@@ -44,7 +49,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <p className="font-display text-lg font-semibold">Platform</p>
           <p className="text-sm text-ink-400">{admin.mode === "demo" ? "Demo data on this device" : "Server-side school access"}</p>
         </div>
-        <button type="button" className="min-h-12 rounded-xl px-3 font-semibold text-forest-800" onClick={() => void admin.signOut()}>Sign out</button>
+        <div className="flex items-center gap-2">
+          {admin.hasSchool ? (
+            <Link href="/app" className="inline-flex min-h-12 items-center rounded-xl px-3 font-semibold text-forest-800">
+              School app
+            </Link>
+          ) : null}
+          <button type="button" className="min-h-12 rounded-xl px-3 font-semibold text-forest-800" onClick={() => void admin.signOut()}>Sign out</button>
+        </div>
       </header>
       <div className="mx-auto grid max-w-5xl gap-4 px-4 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8">
         {admin.mode === "demo" ? <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm">This is demo admin data. It never reads or writes the live database.</p> : null}

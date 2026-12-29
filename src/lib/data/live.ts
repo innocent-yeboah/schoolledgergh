@@ -118,21 +118,7 @@ export class LiveLedger {
     this.userId = user.id;
     let school = await this.fetchSchool(user.id);
     if (!school) {
-      const pending = readPendingSchool();
-      if (pending) {
-        school = await this.insertSchool(user.id, {
-          name: pending.name,
-          adminName: pending.adminName,
-          phone: pending.phone,
-          email: pending.email || user.email || "",
-          address: "",
-          motto: "",
-          term: pending.term,
-          academicYear: pending.academicYear,
-          feedingFee: DEFAULT_FEEDING_FEE,
-        });
-        clearPendingSchool();
-      }
+      school = await this.completePendingRegistration(user.id, user.email || "");
     }
     const [students, payments, feeding, messages] = await Promise.all([
       this.fetchStudents(user.id),
@@ -357,6 +343,40 @@ export class LiveLedger {
       status: input.status,
     });
     if (error) throw new Error(error.message);
+  }
+
+  private async completePendingRegistration(userId: string, email: string): Promise<SchoolProfile | null> {
+    const pending = readPendingSchool();
+    try {
+      const response = await fetch("/api/session/complete-registration", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pending ? { pending } : {}),
+      });
+      if (response.ok) {
+        const body = (await response.json()) as { hasSchool?: boolean };
+        if (body.hasSchool) {
+          clearPendingSchool();
+          return this.fetchSchool(userId);
+        }
+      }
+    } catch {
+      // Fall back to the details saved on this device.
+    }
+    if (!pending) return null;
+    const school = await this.insertSchool(userId, {
+      name: pending.name,
+      adminName: pending.adminName,
+      phone: pending.phone,
+      email: pending.email || email,
+      address: "",
+      motto: "",
+      term: pending.term,
+      academicYear: pending.academicYear,
+      feedingFee: DEFAULT_FEEDING_FEE,
+    });
+    clearPendingSchool();
+    return school;
   }
 
   private async insertSchool(userId: string, input: NewSchoolInput): Promise<SchoolProfile> {

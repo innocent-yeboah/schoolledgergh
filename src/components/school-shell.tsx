@@ -32,11 +32,16 @@ export function SchoolShell({ children }: { children: React.ReactNode }) {
           <p className="mt-1 text-sm text-white/70">{ledger.school?.name || "Your school"}</p>
           <p className="mt-2 font-mono text-xs text-white/60">{period}</p>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 p-3">
+        <nav className="flex flex-1 flex-col gap-1 p-3 text-white">
           {links.map((link) => (
             <NavLink key={link.href} {...link} active={isActive(pathname, link.href)} />
           ))}
           <NavLink href="/app/settings" label="Settings" icon="settings" active={pathname === "/app/settings"} />
+          {ledger.platformAdmin ? (
+            <Link href="/admin" className="mt-2 flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-gold-100">
+              Owner console
+            </Link>
+          ) : null}
         </nav>
       </aside>
       <div className="md:pl-60">
@@ -47,6 +52,11 @@ export function SchoolShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-2">
             {ledger.mode === "demo" ? <span className="rounded-full bg-gold-100 px-3 py-1 text-xs font-bold text-gold-600">Demo</span> : null}
+            {ledger.platformAdmin ? (
+              <Link href="/admin" className="inline-flex min-h-12 items-center rounded-xl px-3 text-sm font-semibold text-forest-800">
+                Owner console
+              </Link>
+            ) : null}
             <Link href="/app/settings" className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl bg-mint-100 text-forest-900" aria-label="Settings">
               <Icon name="settings" />
             </Link>

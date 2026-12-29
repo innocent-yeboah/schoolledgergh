@@ -23,6 +23,7 @@ type Notice = { type: "ok" | "err"; text: string };
 type LedgerContextValue = {
   ready: boolean;
   mode: "demo" | "live";
+  platformAdmin: boolean;
   usingCache: boolean;
   offline: boolean;
   notice: Notice | null;
@@ -64,6 +65,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const demoRef = useRef<DemoLedger | null>(null);
   const liveRef = useRef<LiveLedger | null>(null);
   const [mode, setMode] = useState<"demo" | "live">("live");
+  const [platformAdmin, setPlatformAdmin] = useState(false);
   const [snapshot, setSnapshot] = useState<LedgerSnapshot>(emptySnapshot);
   const [ready, setReady] = useState(false);
   const [usingCache, setUsingCache] = useState(false);
@@ -118,6 +120,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       const demo = demoRef.current ?? new DemoLedger();
       demoRef.current = demo;
       setMode("demo");
+      setPlatformAdmin(false);
       setSnapshot(demo.load());
       setUsingCache(false);
       setLoadError(null);
@@ -125,6 +128,16 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setMode("live");
+    void fetch("/api/session/me")
+      .then(async (response) => {
+        if (!response.ok) {
+          setPlatformAdmin(false);
+          return;
+        }
+        const body = (await response.json()) as { admin?: boolean };
+        setPlatformAdmin(Boolean(body.admin));
+      })
+      .catch(() => setPlatformAdmin(false));
     if (auth.state === "signed-out") {
       clearOfflineLedgerStorage();
       setSnapshot(emptySnapshot);
@@ -215,6 +228,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     return {
       ready,
       mode,
+      platformAdmin,
       usingCache,
       offline,
       notice,
@@ -566,7 +580,7 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
     };
     // The callbacks close over the latest snapshot on each render via useMemo deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applyLive, mode, notice, offline, ready, refresh, router, snapshot, usingCache, notify]);
+  }, [applyLive, mode, notice, offline, platformAdmin, ready, refresh, router, snapshot, usingCache, notify]);
 
   return (
     <LedgerContext.Provider value={value}>

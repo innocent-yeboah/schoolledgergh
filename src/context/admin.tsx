@@ -25,6 +25,7 @@ type NewAdminSchool = {
 type AdminContextValue = {
   mode: AdminMode;
   schools: AdminSchool[];
+  hasSchool: boolean;
   error: string | null;
   notice: string | null;
   dismiss: () => void;
@@ -40,6 +41,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [mode, setMode] = useState<AdminMode>("loading");
   const [schools, setSchools] = useState<AdminSchool[]>([]);
+  const [hasSchool, setHasSchool] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -77,6 +79,13 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         }
         setSchools(payload.schools ?? []);
         setMode("live");
+        void fetch("/api/session/me")
+          .then(async (session) => {
+            if (!session.ok) return;
+            const me = (await session.json()) as { hasSchool?: boolean };
+            setHasSchool(Boolean(me.hasSchool));
+          })
+          .catch(() => undefined);
       })
       .catch(() => {
         if (demo) {
@@ -92,6 +101,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const value: AdminContextValue = {
     mode,
     schools,
+    hasSchool,
     error,
     notice,
     dismiss: () => {
