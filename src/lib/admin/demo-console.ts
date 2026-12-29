@@ -28,6 +28,7 @@ export function demoConsoleSchools(now = new Date()): SchoolConsoleRow[] {
       momoImports: 2,
       remindersSent: 4,
       voidsThisTerm: 1,
+      payoutStatus: "verified",
       createdAt: stale,
     },
     {
@@ -51,6 +52,7 @@ export function demoConsoleSchools(now = new Date()): SchoolConsoleRow[] {
       momoImports: 0,
       remindersSent: 12,
       voidsThisTerm: 6,
+      payoutStatus: "not_set",
       createdAt: stale,
     },
     {
@@ -74,6 +76,7 @@ export function demoConsoleSchools(now = new Date()): SchoolConsoleRow[] {
       momoImports: 1,
       remindersSent: 0,
       voidsThisTerm: 0,
+      payoutStatus: "error",
       createdAt: stale,
     },
   ];

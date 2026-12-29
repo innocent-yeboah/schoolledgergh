@@ -7,6 +7,8 @@ import {
   readPaystackEnv,
   type PaystackEnv,
 } from "@/lib/paystack/adapter";
+import { verifiedSubaccountForSchool } from "@/lib/paystack/load-payout";
+import { PAYOUT_NOT_READY } from "@/lib/paystack/payout";
 import { createPaystackReference, receiptEmail } from "@/lib/paystack/reference";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -42,9 +44,14 @@ export async function paymentLinkForStudent(
     return { text: PAYMENT_LINK_PLACEHOLDER, stub: true, warning: paystackStubMessage(mode), reference: null };
   }
 
+  const subaccount = await verifiedSubaccountForSchool(supabase, input.schoolId);
+  if (!subaccount) {
+    return { text: PAYMENT_LINK_PLACEHOLDER, stub: false, warning: PAYOUT_NOT_READY, reference: null };
+  }
+
   const pending = await supabase
     .from("payment_links")
-    .select("reference, authorization_url, amount")
+    .select("reference, authorization_url, amount, subaccount_code")
     .eq("student_id", input.studentId)
     .eq("school_id", input.schoolId)
     .eq("status", "pending")
@@ -55,7 +62,7 @@ export async function paymentLinkForStudent(
   }
   const existing = (pending.data ?? []).find((row) => {
     const amount = Number(row.amount);
-    return row.authorization_url && Math.abs(amount - input.balance) <= 0.001;
+    return row.authorization_url && row.subaccount_code === subaccount && Math.abs(amount - input.balance) <= 0.001;
   });
   if (existing?.authorization_url) {
     return { text: existing.authorization_url, stub: false, warning: null, reference: existing.reference };
@@ -81,6 +88,7 @@ export async function paymentLinkForStudent(
       studentId: input.studentId,
       schoolId: input.schoolId,
       studentName: input.studentName,
+      subaccount,
     },
     env,
     fetchImpl,
@@ -97,6 +105,7 @@ export async function paymentLinkForStudent(
     amount: input.balance,
     authorization_url: created.url,
     status: "pending",
+    subaccount_code: subaccount,
   });
   if (inserted.error) {
     return { text: PAYMENT_LINK_PLACEHOLDER, stub: false, warning: inserted.error.message, reference: null };

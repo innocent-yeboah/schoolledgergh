@@ -9,6 +9,7 @@ import { demoConsoleSchools } from "@/lib/admin/demo-console";
 import { sortSchools, type SchoolConsoleRow } from "@/lib/admin/metrics";
 import { downloadCsv } from "@/lib/csv";
 import { formatCedis, formatWhen, todayISO } from "@/lib/format";
+import { payoutStatusLabel } from "@/lib/paystack/payout";
 
 type SortKey = "name" | "status" | "studentCount" | "feesCollected" | "collectionRate" | "lastActivityAt";
 
@@ -64,7 +65,7 @@ export default function AdminSchoolsPage() {
     <div className="grid gap-4">
       <div className="flex flex-wrap gap-2">
         <TextInput className="max-w-sm" placeholder="Search school name" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search schools" />
-        <Button type="button" variant="ghost" onClick={() => downloadCsv(`schools-${todayISO()}.csv`, [["Name", "Plan", "Status", "Students", "Due", "Collected", "Rate", "Staff", "MoMo imports", "Reminders"], ...visible.map((school) => [school.name, school.plan, school.status, school.studentCount, school.feesDue, school.feesCollected, school.collectionRate, school.staffCount, school.momoImports, school.remindersSent])])}>Export CSV</Button>
+        <Button type="button" variant="ghost" onClick={() => downloadCsv(`schools-${todayISO()}.csv`, [["Name", "Plan", "Status", "Payout", "Students", "Due", "Collected", "Rate", "Staff", "MoMo imports", "Reminders"], ...visible.map((school) => [school.name, school.plan, school.status, payoutStatusLabel(school.payoutStatus), school.studentCount, school.feesDue, school.feesCollected, school.collectionRate, school.staffCount, school.momoImports, school.remindersSent])])}>Export CSV</Button>
       </div>
       <div className="hidden overflow-x-auto rounded-2xl border border-mint-200 bg-white md:block">
         <table className="min-w-full text-left text-sm">
@@ -82,6 +83,7 @@ export default function AdminSchoolsPage() {
                   <button type="button" className="font-semibold" onClick={() => toggleSort(key as SortKey)}>{label}</button>
                 </th>
               ))}
+              <th className="px-3 py-3">Payout</th>
               <th className="px-3 py-3">Staff</th>
               <th className="px-3 py-3">MoMo</th>
               <th className="px-3 py-3">Reminders</th>
@@ -96,6 +98,7 @@ export default function AdminSchoolsPage() {
                 <td className="px-3 py-3">{formatCedis(school.feesDue)} / {formatCedis(school.feesCollected)}</td>
                 <td className="px-3 py-3">{school.collectionRate}%</td>
                 <td className="px-3 py-3">{school.lastActivityAt ? formatWhen(school.lastActivityAt) : "—"}</td>
+                <td className="px-3 py-3">{payoutStatusLabel(school.payoutStatus)}</td>
                 <td className="px-3 py-3">{school.staffCount}</td>
                 <td className="px-3 py-3">{school.momoImports}</td>
                 <td className="px-3 py-3">{school.remindersSent}</td>
@@ -110,7 +113,7 @@ export default function AdminSchoolsPage() {
             <Link href={`/admin/schools/${school.id}`} className="text-lg font-semibold text-forest-800">{school.name}</Link>
             <p className="text-sm capitalize text-ink-400">{school.plan} · {school.status} · {school.term}</p>
             <p className="mt-1 text-sm">{school.studentCount} students · {formatCedis(school.feesCollected)} of {formatCedis(school.feesDue)} · {school.collectionRate}%</p>
-            <p className="text-sm text-ink-400">{school.staffCount} staff · {school.momoImports} MoMo imports · {school.remindersSent} reminders</p>
+            <p className="text-sm text-ink-400">Payout {payoutStatusLabel(school.payoutStatus)} · {school.staffCount} staff · {school.momoImports} MoMo imports · {school.remindersSent} reminders</p>
             <p className="text-sm text-ink-400">Last activity {school.lastActivityAt ? formatWhen(school.lastActivityAt) : "—"}</p>
           </article>
         )) : <EmptyState title="No schools" body="Add a school to give it a login." />}

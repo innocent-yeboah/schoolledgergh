@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { PayoutSetup } from "@/components/payout-setup";
 import { Button, Card, Field, SelectInput, TextArea, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
 import { CLASSES, DEFAULT_CLASS_FEES, TEMPLATE_VARIABLES } from "@/lib/domain";
@@ -40,6 +41,7 @@ export default function SettingsPage() {
       <Card title="School information">
         <SchoolForm />
       </Card>
+      <PayoutSetup />
       <Card title="Parent MoMo pay-in">
         <p className="mb-3 text-sm text-ink-700">Parents see these details on their fee page when Paystack is not configured. Ask them to include the student payment reference.</p>
         <MomoForm />
@@ -78,10 +80,10 @@ export default function SettingsPage() {
 }
 
 function paystackLabel(mode: string | undefined): string {
-  if (mode === "test") return "Paystack test mode is on. Mobile-money links use the test secret, and the webhook records a payment only after the signature and verify call succeed.";
-  if (mode === "live") return "Paystack live mode is on. Real charges can be recorded by the webhook.";
+  if (mode === "test") return "Paystack test mode is on. Parent fees go to the school's subaccount, and the webhook records a payment only after the signature and verify call succeed.";
+  if (mode === "live") return "Paystack live mode is on. Real charges settle to the school's subaccount and can be recorded by the webhook.";
   if (mode === "blocked") return "A live Paystack secret is set, but PAYSTACK_LIVE is not true, so no charge will be created.";
-  return "Paystack is not configured. Links stay a stub and no money moves until a test secret is set on the server.";
+  return "Online payments not configured. Links stay a stub and no money moves until a test secret is set on the server.";
 }
 
 function PeriodForm() {

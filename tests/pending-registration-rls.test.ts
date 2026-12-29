@@ -35,7 +35,7 @@ describe("pending school registration RLS", () => {
     const db = new PGlite();
     const migrationDir = new URL("../supabase/migrations/", import.meta.url);
     const migrations = readdirSync(migrationDir).filter((name) => name.endsWith(".sql")).sort();
-    expect(migrations.at(-1)).toBe("20261229150000_staff_roles_and_student_imports.sql");
+    expect(migrations.at(-1)).toBe("20261229160000_paystack_school_subaccounts.sql");
     await db.exec(preamble);
     for (const name of migrations) {
       await db.exec(readFileSync(new URL(name, migrationDir), "utf8"));

@@ -14,6 +14,7 @@ const linkInput = {
   studentId: "S1",
   schoolId: "school",
   studentName: "Ama Owusu",
+  subaccount: "ACCT_schooltest",
 };
 
 describe("Paystack links", () => {
@@ -26,6 +27,14 @@ describe("Paystack links", () => {
     const fetchImpl = vi.fn();
     const result = await initializePaymentLink(linkInput, {}, fetchImpl);
     expect(result).toMatchObject({ ok: false, stub: true, mode: "missing" });
+    expect(result.ok === false && result.error).toMatch(/Online payments not configured/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("refuses to start a checkout without a school subaccount", async () => {
+    const fetchImpl = vi.fn();
+    const result = await initializePaymentLink({ ...linkInput, subaccount: "" }, { PAYSTACK_SECRET_KEY: "sk_test_secret" }, fetchImpl);
+    expect(result).toMatchObject({ ok: false, stub: false, mode: "test" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -38,10 +47,12 @@ describe("Paystack links", () => {
 
   it("creates a GHS mobile-money checkout with a test secret", async () => {
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { currency: string; channels: string[]; amount: string; metadata: { student_id: string } };
+      const body = JSON.parse(String(init?.body)) as { currency: string; channels: string[]; amount: string; subaccount: string; bearer: string; metadata: { student_id: string } };
       expect(body.currency).toBe("GHS");
       expect(body.channels).toEqual(["mobile_money"]);
       expect(body.amount).toBe("25000");
+      expect(body.subaccount).toBe("ACCT_schooltest");
+      expect(body.bearer).toBe("subaccount");
       expect(body.metadata.student_id).toBe("S1");
       const headers = init?.headers as Record<string, string>;
       expect(headers.Authorization).toBe("Bearer sk_test_secret");
@@ -81,12 +92,13 @@ describe("Paystack webhook", () => {
           currency: "GHS",
           status: "success",
           channel: "mobile_money",
-          metadata: { student_id: "S1" },
+          metadata: { student_id: "S1", school_id: "school" },
+          subaccount: { subaccount_code: "ACCT_schooltest" },
         },
       }), { status: 200 });
     });
-    let seen: { reference?: string; amountCedis?: number; currency?: string; channel?: string; studentId?: string | null } | null = null;
-    const record = vi.fn(async (charge: { reference: string; amountCedis: number; currency: string; channel: string; studentId: string | null }) => {
+    let seen: { reference?: string; amountCedis?: number; currency?: string; channel?: string; studentId?: string | null; subaccountCode?: string | null } | null = null;
+    const record = vi.fn(async (charge: { reference: string; amountCedis: number; currency: string; channel: string; studentId: string | null; subaccountCode: string | null }) => {
       seen = charge;
       return "recorded" as const;
     });
@@ -99,7 +111,7 @@ describe("Paystack webhook", () => {
     });
     expect(outcome).toMatchObject({ status: 200, body: { result: "recorded" } });
     expect(record).toHaveBeenCalledOnce();
-    expect(seen).toMatchObject({ reference: "slgh.test", amountCedis: 250, currency: "GHS", channel: "mobile_money", studentId: "S1" });
+    expect(seen).toMatchObject({ reference: "slgh.test", amountCedis: 250, currency: "GHS", channel: "mobile_money", studentId: "S1", subaccountCode: "ACCT_schooltest" });
 
     const repeat = await handlePaystackWebhook({
       rawBody,
@@ -119,7 +131,10 @@ describe("Paystack webhook", () => {
       status: "success",
       channel: "mobile_money",
       metadataStudentId: "OTHER",
-      link: { studentId: "S1", schoolId: "school", amount: 250, status: "pending" },
+      metadataSchoolId: "school",
+      chargeSubaccountCode: "ACCT_schooltest",
+      expectedSubaccountCode: "ACCT_schooltest",
+      link: { studentId: "S1", schoolId: "school", amount: 250, status: "pending", subaccountCode: "ACCT_schooltest" },
       existingPayment: false,
       outstanding: 250,
     });
@@ -132,11 +147,30 @@ describe("Paystack webhook", () => {
       status: "success",
       channel: "mobile_money",
       metadataStudentId: "S1",
-      link: { studentId: "S1", schoolId: "school", amount: 250, status: "paid" },
+      metadataSchoolId: "school",
+      chargeSubaccountCode: "ACCT_schooltest",
+      expectedSubaccountCode: "ACCT_schooltest",
+      link: { studentId: "S1", schoolId: "school", amount: 250, status: "paid", subaccountCode: "ACCT_schooltest" },
       existingPayment: true,
       outstanding: 0,
     });
     expect(duplicate.action).toBe("duplicate");
+
+    const mainAccount = decideSettlement({
+      reference: "slgh.test",
+      amountCedis: 250,
+      currency: "GHS",
+      status: "success",
+      channel: "mobile_money",
+      metadataStudentId: "S1",
+      metadataSchoolId: "school",
+      chargeSubaccountCode: null,
+      expectedSubaccountCode: "ACCT_schooltest",
+      link: { studentId: "S1", schoolId: "school", amount: 250, status: "pending", subaccountCode: "ACCT_schooltest" },
+      existingPayment: false,
+      outstanding: 250,
+    });
+    expect(mainAccount).toMatchObject({ action: "ignore" });
   });
 });
 

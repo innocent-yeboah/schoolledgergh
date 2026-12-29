@@ -51,6 +51,10 @@ export function canEditSettings(role: SchoolRole | null | undefined): boolean {
   return role === "owner";
 }
 
+export function canManagePayout(role: SchoolRole | null | undefined): boolean {
+  return role === "owner";
+}
+
 export function canImportStudents(role: SchoolRole | null | undefined): boolean {
   return canWriteLedger(role);
 }

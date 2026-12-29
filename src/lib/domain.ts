@@ -54,6 +54,7 @@ export const PAYMENT_METHODS = [
   "Bank Transfer",
   "Cheque",
   "Paystack Mobile Money",
+  "Paystack",
 ] as const;
 
 export const DEFAULT_TPL_PAYMENT = `Dear {parent_name},

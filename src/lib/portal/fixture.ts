@@ -3,6 +3,7 @@ import { hashPortalToken } from "@/lib/portal/token";
 import type { PortalSnapshot } from "@/lib/portal/types";
 
 export const FIXTURE_VALID_TOKEN = fixtureToken("schoolledger-e2e-valid-portal");
+export const FIXTURE_PAYOUT_TOKEN = fixtureToken("schoolledger-e2e-payout-portal");
 export const FIXTURE_REVOKED_TOKEN = fixtureToken("schoolledger-e2e-revoked-portal");
 export const FIXTURE_PAYMENT_ID = "P-E2E-AMA";
 
@@ -15,7 +16,7 @@ export function portalFixtureEnabled(env: Record<string, string | undefined> = p
 export function fixturePortalSnapshot(token: string): PortalSnapshot | null {
   if (!portalFixtureEnabled()) return null;
   if (token === FIXTURE_REVOKED_TOKEN) return null;
-  if (token !== FIXTURE_VALID_TOKEN) return null;
+  if (token !== FIXTURE_VALID_TOKEN && token !== FIXTURE_PAYOUT_TOKEN) return null;
   return {
     schoolName: "Bright Future Academy",
     schoolMotto: "Excellence through discipline",
@@ -56,6 +57,10 @@ export function fixturePortalSnapshot(token: string): PortalSnapshot | null {
       },
     ],
   };
+}
+
+export function fixturePortalPaystackEnabled(token: string): boolean {
+  return portalFixtureEnabled() && token === FIXTURE_PAYOUT_TOKEN;
 }
 
 export function fixtureTokenHash(token: string): string {

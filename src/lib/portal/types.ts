@@ -42,6 +42,8 @@ export type PortalPayFallback = {
   amount: number;
   schoolName: string;
   missingMomoDetails: boolean;
+  cashNote: string;
+  reason: string;
 };
 
 export type PortalPayCheckout = {

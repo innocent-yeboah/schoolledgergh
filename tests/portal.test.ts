@@ -133,11 +133,14 @@ describe("portal payment recording", () => {
       status: "success",
       channel: "mobile_money",
       metadataStudentId: "S-AMA",
-      link: { studentId: "S-AMA", schoolId: "school-a", amount: 100, status: "pending" },
+      metadataSchoolId: "school-a",
+      chargeSubaccountCode: "ACCT_amaschool",
+      expectedSubaccountCode: "ACCT_amaschool",
+      link: { studentId: "S-AMA", schoolId: "school-a", amount: 100, status: "pending", subaccountCode: "ACCT_amaschool" },
       existingPayment: false,
       outstanding: 250,
     });
-    expect(first).toEqual({ action: "record", amount: 100, method: "Paystack Mobile Money" });
+    expect(first).toEqual({ action: "record", amount: 100, method: "Paystack" });
 
     const duplicate = decideSettlement({
       reference: "slgh.portal.1",
@@ -146,7 +149,10 @@ describe("portal payment recording", () => {
       status: "success",
       channel: "mobile_money",
       metadataStudentId: "S-AMA",
-      link: { studentId: "S-AMA", schoolId: "school-a", amount: 100, status: "paid" },
+      metadataSchoolId: "school-a",
+      chargeSubaccountCode: "ACCT_amaschool",
+      expectedSubaccountCode: "ACCT_amaschool",
+      link: { studentId: "S-AMA", schoolId: "school-a", amount: 100, status: "paid", subaccountCode: "ACCT_amaschool" },
       existingPayment: true,
       outstanding: 150,
     });
@@ -159,11 +165,30 @@ describe("portal payment recording", () => {
       status: "success",
       channel: "mobile_money",
       metadataStudentId: "S-AMA",
-      link: { studentId: "S-AMA", schoolId: "school-a", amount: 300, status: "pending" },
+      metadataSchoolId: "school-a",
+      chargeSubaccountCode: "ACCT_amaschool",
+      expectedSubaccountCode: "ACCT_amaschool",
+      link: { studentId: "S-AMA", schoolId: "school-a", amount: 300, status: "pending", subaccountCode: "ACCT_amaschool" },
       existingPayment: false,
       outstanding: 250,
     });
     expect(overpay.action).toBe("ignore");
+
+    const noSubaccount = decideSettlement({
+      reference: "slgh.portal.3",
+      amountCedis: 100,
+      currency: "GHS",
+      status: "success",
+      channel: "mobile_money",
+      metadataStudentId: "S-AMA",
+      metadataSchoolId: "school-a",
+      chargeSubaccountCode: "ACCT_amaschool",
+      expectedSubaccountCode: null,
+      link: { studentId: "S-AMA", schoolId: "school-a", amount: 100, status: "pending", subaccountCode: null },
+      existingPayment: false,
+      outstanding: 250,
+    });
+    expect(noSubaccount.action).toBe("ignore");
   });
 });
 

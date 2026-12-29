@@ -48,3 +48,12 @@ export async function requireWriter(supabase: SupabaseClient, userId: string): P
   }
   return membership;
 }
+
+export async function requireOwner(supabase: SupabaseClient, userId: string): Promise<Membership> {
+  const membership = await loadMembership(supabase, userId);
+  if (!membership) throw new Error("Create your school first.");
+  if (membership.role !== "owner") {
+    throw new Error("Only the owner can change the school payout account.");
+  }
+  return membership;
+}

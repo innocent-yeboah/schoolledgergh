@@ -113,13 +113,15 @@ export function validatePortalPayAmount(balance: number, requested: unknown): nu
   return rounded;
 }
 
-export function momoFallback(snapshot: PortalSnapshot, amount: number): {
+export function momoFallback(snapshot: PortalSnapshot, amount: number, reason = "Pay by Mobile Money or cash."): {
   momoNumber: string;
   momoMerchantName: string;
   payRef: string;
   amount: number;
   schoolName: string;
   missingMomoDetails: boolean;
+  cashNote: string;
+  reason: string;
 } {
   const momoNumber = snapshot.momoNumber.trim();
   const momoMerchantName = snapshot.momoMerchantName.trim() || snapshot.schoolName;
@@ -130,6 +132,8 @@ export function momoFallback(snapshot: PortalSnapshot, amount: number): {
     amount,
     schoolName: snapshot.schoolName,
     missingMomoDetails: !momoNumber,
+    cashNote: `Or pay cash at ${snapshot.schoolName} and ask for a receipt.`,
+    reason,
   };
 }
 

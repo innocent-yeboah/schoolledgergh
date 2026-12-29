@@ -46,6 +46,9 @@ describe("owner console RLS", () => {
     expect(migrations.indexOf("20261229140000_pending_school_registration.sql")).toBeLessThan(
       migrations.indexOf("20261229150000_staff_roles_and_student_imports.sql"),
     );
+    expect(migrations.indexOf("20261229150000_staff_roles_and_student_imports.sql")).toBeLessThan(
+      migrations.indexOf("20261229160000_paystack_school_subaccounts.sql"),
+    );
     await db.exec(preamble);
     for (const name of migrations) {
       await db.exec(readFileSync(new URL(name, migrationDir), "utf8"));

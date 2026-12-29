@@ -1,4 +1,5 @@
 import { cedisToPesewas, pesewasToCedis } from "@/lib/paystack/money";
+import { chargeSubaccountCode, isSubaccountCode } from "@/lib/paystack/payout";
 
 export type PaystackEnv = {
   PAYSTACK_SECRET_KEY?: string;
@@ -16,6 +17,7 @@ export type PaystackLinkInput = {
   studentId: string;
   schoolId: string;
   studentName: string;
+  subaccount: string;
 };
 
 export type PaystackLinkResult =
@@ -30,6 +32,8 @@ export type VerifiedCharge = {
   status: string;
   channel: string;
   studentId: string | null;
+  schoolId: string | null;
+  subaccountCode: string | null;
 };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -54,7 +58,7 @@ export function paystackStubMessage(mode: "missing" | "blocked"): string {
   if (mode === "blocked") {
     return "Paystack is locked to test mode. Use an sk_test_ secret, or set PAYSTACK_LIVE=true before using an sk_live_ secret. Nothing was charged.";
   }
-  return "Paystack is not configured. Set PAYSTACK_SECRET_KEY to an sk_test_ key. Nothing was charged.";
+  return "Online payments not configured. Set PAYSTACK_SECRET_KEY to an sk_test_ key. Nothing was charged.";
 }
 
 export async function initializePaymentLink(
@@ -71,6 +75,9 @@ export async function initializePaymentLink(
   if (!input.email.trim() || !input.reference.trim() || amount <= 0) {
     return { ok: false, stub: false, mode, error: "A parent or school email and a positive balance are required. Nothing was charged." };
   }
+  if (!isSubaccountCode(input.subaccount)) {
+    return { ok: false, stub: false, mode, error: "This school has no verified Paystack subaccount. Nothing was charged." };
+  }
 
   try {
     const response = await fetchImpl("https://api.paystack.co/transaction/initialize", {
@@ -86,10 +93,13 @@ export async function initializePaymentLink(
         channels: ["mobile_money"],
         reference: input.reference,
         callback_url: input.callbackUrl,
+        subaccount: input.subaccount,
+        bearer: "subaccount",
         metadata: {
           student_id: input.studentId,
           school_id: input.schoolId,
           student_name: input.studentName,
+          subaccount: input.subaccount,
         },
       }),
     });
@@ -132,13 +142,23 @@ export async function verifyPaystackTransaction(
       status: typeof record.status === "string" ? record.status : "",
       channel: typeof record.channel === "string" ? record.channel : "",
       studentId: metadataStudentId(record.metadata),
+      schoolId: metadataSchoolId(record.metadata),
+      subaccountCode: chargeSubaccountCode(record.subaccount),
     },
   };
 }
 
 export function metadataStudentId(metadata: unknown): string | null {
+  return metadataString(metadata, "student_id");
+}
+
+export function metadataSchoolId(metadata: unknown): string | null {
+  return metadataString(metadata, "school_id");
+}
+
+function metadataString(metadata: unknown, key: string): string | null {
   if (!metadata || typeof metadata !== "object") return null;
-  const value = (metadata as { student_id?: unknown }).student_id;
+  const value = (metadata as Record<string, unknown>)[key];
   return typeof value === "string" && value.trim() ? value : null;
 }
 
