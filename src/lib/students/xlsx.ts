@@ -34,14 +34,37 @@ function unzip(buffer: Buffer): ZipEntry[] {
   return entries;
 }
 
-function xmlText(xml: string): string {
-  return xml
-    .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+const XML_ENTITIES: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
+function decodeXmlEntities(value: string): string {
+  return value.replace(/&(#x[0-9a-fA-F]+|#\d+|lt|gt|amp|quot|apos);/g, (entity, body: string) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X" ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10);
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return entity;
+      return String.fromCodePoint(code);
+    }
+    return XML_ENTITIES[body] ?? entity;
+  });
+}
+
+function stripXmlTags(value: string): string {
+  let current = value;
+  let previous = "";
+  while (current !== previous) {
+    previous = current;
+    current = current.replace(/<[^<>]*>/g, "");
+  }
+  return current.replace(/[<>]/g, "");
+}
+
+export function xmlText(xml: string): string {
+  return stripXmlTags(decodeXmlEntities(stripXmlTags(xml)));
 }
 
 function sharedStrings(xml: string): string[] {

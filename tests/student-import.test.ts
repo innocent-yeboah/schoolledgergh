@@ -5,6 +5,7 @@ import { toGhInternational, toGhLocal } from "@/lib/phone";
 import { mapClassName } from "@/lib/students/classes";
 import { detectStudentMapping, mappingIsComplete } from "@/lib/students/columns";
 import { parseStudentCsv } from "@/lib/students/parse";
+import { xmlText } from "@/lib/students/xlsx";
 import { previewStudentImport, studentMatchKey } from "@/lib/students/preview";
 import { canWriteLedger } from "@/lib/staff/roles";
 import { inviteOutcome, parseInviteRequest as parseInvite } from "@/lib/staff/invite-flow";
@@ -60,6 +61,13 @@ describe("Ghana student import parsing", () => {
 
     const existingKey = studentMatchKey("Kojo", "Mensah", "Basic 4", "0244001100");
     expect(existingKey).toBe("kojo|mensah|Basic 4|0244001100");
+  });
+
+  it("decodes Excel XML text without leaving tags or double-unescaping", () => {
+    expect(xmlText("Ama &amp; Kofi")).toBe("Ama & Kofi");
+    expect(xmlText("&amp;lt;script&amp;gt;")).toBe("&lt;script&gt;");
+    expect(xmlText("<<script>script>alert(1)</script>")).not.toMatch(/script/i);
+    expect(xmlText("&lt;script&gt;alert(1)&lt;/script&gt;")).not.toMatch(/[<>]/);
   });
 
   it("lets a bursar remap unknown headings", () => {
