@@ -22,6 +22,7 @@ export default function PrivacyPage() {
           <li>Student fee records: name, class, parent or guardian name, phone, and email.</li>
           <li>Payments: amount, method, date, transaction reference, and any note the bursar enters.</li>
           <li>Feeding marks and a log of WhatsApp, SMS, and email messages the school opens or sends.</li>
+          <li>A hashed parent fee-page link for a student, plus the school MoMo number the bursar chooses to show parents.</li>
         </ul>
         <p>
           These records belong to the school that entered them. SchoolLedger GH does not sell school fee records, parent contacts, or payment history, and it does not share them with advertisers or data brokers.
@@ -35,6 +36,9 @@ export default function PrivacyPage() {
       <LegalSection title="Who can see a school’s records">
         <p>
           The signed-in school account can see only that school. ApexStack Systems platform administrators can see school summaries needed to support the service. Other schools cannot read another school’s students or payments.
+        </p>
+        <p>
+          A parent who has a private fee-page link can see that one student’s name, class, term fees, recorded payments, and receipts. The page does not show parent phone numbers, other students, or voided payments. The school can revoke or replace the link.
         </p>
         <p>
           When the school sends an SMS or creates a Paystack mobile-money link, the details needed for that message or checkout go to that provider. Hosting, sign-in, and the database run on Vercel and Supabase. Error reports go to Sentry and are configured not to collect names, phone numbers, or email addresses.

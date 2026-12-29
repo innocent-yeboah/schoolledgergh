@@ -26,6 +26,8 @@ export type SchoolProfile = {
   classFees: Record<string, number>;
   tplPayment: string;
   tplReminder: string;
+  momoNumber: string;
+  momoMerchantName: string;
 };
 
 export type StudentRecord = {
@@ -40,6 +42,7 @@ export type StudentRecord = {
   parentEmail: string;
   termFee: number;
   archivedAt: string | null;
+  portalPayRef: string;
 };
 
 export type PaymentRecord = {

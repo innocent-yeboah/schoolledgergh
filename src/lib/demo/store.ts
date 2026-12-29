@@ -50,6 +50,8 @@ export function createDemoSnapshot(now = new Date()): LedgerSnapshot {
     classFees: defaultClassFees(),
     tplPayment: DEFAULT_TPL_PAYMENT,
     tplReminder: DEFAULT_TPL_REMINDER,
+    momoNumber: "0244123456",
+    momoMerchantName: "Bright Future Academy",
   };
   const students: StudentRecord[] = [
     student("S-KOJO", school.id, "Kojo", "Mensah", "Basic 4", "Male", "Akua Mensah", "0244001100", "akua@example.com", 400),
@@ -97,7 +99,7 @@ function student(
   parentEmail: string,
   termFee: number,
 ): StudentRecord {
-  return { id, schoolId, firstName, lastName, className, gender, parentName, parentPhone, parentEmail, termFee, archivedAt: null };
+  return { id, schoolId, firstName, lastName, className, gender, parentName, parentPhone, parentEmail, termFee, archivedAt: null, portalPayRef: `SLP-${id.replace(/[^A-Z0-9]/gi, "").slice(-8).toUpperCase().padEnd(8, "X")}` };
 }
 
 function payment(
@@ -147,7 +149,13 @@ export class DemoLedger {
 
   saveSchool(school: SchoolProfile): SchoolProfile {
     if (!this.snapshot.school) throw new Error("Create the school before saving settings.");
-    this.snapshot.school = { ...school, id: this.snapshot.school.id, userId: this.snapshot.school.userId };
+    this.snapshot.school = {
+      ...school,
+      id: this.snapshot.school.id,
+      userId: this.snapshot.school.userId,
+      momoNumber: school.momoNumber ?? "",
+      momoMerchantName: school.momoMerchantName ?? "",
+    };
     this.persist();
     return structuredClone(this.snapshot.school);
   }
@@ -168,6 +176,8 @@ export class DemoLedger {
       classFees: defaultClassFees(),
       tplPayment: DEFAULT_TPL_PAYMENT,
       tplReminder: DEFAULT_TPL_REMINDER,
+      momoNumber: "",
+      momoMerchantName: "",
     };
     if (!school.name) throw new Error("School name is required.");
     this.snapshot.school = school;
@@ -190,6 +200,7 @@ export class DemoLedger {
       parentEmail: input.parentEmail.trim(),
       termFee,
       archivedAt: null,
+      portalPayRef: `SLP-${createId("R").replace(/[^A-Z0-9]/gi, "").slice(-10).toUpperCase()}`,
     };
     this.snapshot.students.push(row);
     this.persist();
@@ -370,7 +381,11 @@ function read(): LedgerSnapshot | null {
     if (!parsed.school || !Array.isArray(parsed.students) || !Array.isArray(parsed.payments)) return null;
     const school = parsed.school;
     return {
-      school,
+      school: {
+        ...school,
+        momoNumber: school.momoNumber ?? "",
+        momoMerchantName: school.momoMerchantName ?? "",
+      },
       students: parsed.students.map(normalizeStudent),
       payments: parsed.payments.map((payment) =>
         normalizePayment({

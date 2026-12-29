@@ -76,6 +76,7 @@ function student(
     parentEmail: "",
     termFee,
     archivedAt: null,
+    portalPayRef: `SLP-${id.replace(/[^A-Z0-9]/gi, "").slice(-8).toUpperCase().padEnd(8, "X")}`,
   };
 }
 

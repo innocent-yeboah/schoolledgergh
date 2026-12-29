@@ -1,10 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PortalLinkActions } from "@/components/portal-link-actions";
 import { Button, Card, EmptyState, Field, SelectInput, TextInput } from "@/components/ui";
 import { useLedger } from "@/context/ledger";
 import { downloadCsv } from "@/lib/csv";
 import { bulkReminderText, defaultersCsv, defaultersTotal, listDefaulters, type DefaulterSort } from "@/lib/defaulters";
+import { bulkPortalReminderText } from "@/lib/portal/messages";
+import { createDemoPortalToken, saveDemoPortalToken } from "@/lib/portal/demo-store";
+import { portalPath } from "@/lib/portal/paths";
 import { CLASSES, DEFAULT_TPL_REMINDER, fillTemplate, reminderVars } from "@/lib/domain";
 import { formatCedis, formatDate, todayISO } from "@/lib/format";
 import { whatsAppLink } from "@/lib/phone";
@@ -70,6 +74,57 @@ export default function DefaultersPage() {
           >
             {copied ? "Copied reminder list" : "Copy reminders"}
           </Button>
+          <Button
+            type="button"
+            disabled={!rows.length}
+            onClick={async () => {
+              try {
+                const origin = window.location.origin;
+                const issued: Array<{ name: string; className: string; balance: number; parentName: string; portalUrl: string }> = [];
+                if (ledger.mode === "demo") {
+                  for (const row of rows) {
+                    const token = createDemoPortalToken();
+                    saveDemoPortalToken(token, row.id);
+                    issued.push({
+                      name: row.name,
+                      className: row.className,
+                      balance: row.balance,
+                      parentName: row.parentName,
+                      portalUrl: `${origin}${portalPath(token)}`,
+                    });
+                  }
+                } else {
+                  const response = await fetch("/api/portal/links", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "bulk", studentIds: rows.map((row) => row.id) }),
+                  });
+                  const body = (await response.json()) as { links?: Array<{ studentId: string; url: string }>; error?: string };
+                  if (!response.ok || !body.links) throw new Error(body.error || "Parent links could not be created.");
+                  for (const row of rows) {
+                    const link = body.links.find((item) => item.studentId === row.id);
+                    if (!link) continue;
+                    issued.push({
+                      name: row.name,
+                      className: row.className,
+                      balance: row.balance,
+                      parentName: row.parentName,
+                      portalUrl: link.url,
+                    });
+                  }
+                }
+                const text = ledger.school
+                  ? bulkPortalReminderText(ledger.school.name, ledger.school.term, ledger.school.academicYear, issued)
+                  : "";
+                await navigator.clipboard.writeText(text);
+                ledger.report("Parent fee-page links copied. Fresh links were created, so older links no longer open.");
+              } catch (error) {
+                ledger.report(error instanceof Error ? error.message : "Parent links could not be copied.", "err");
+              }
+            }}
+          >
+            Copy parent portal links
+          </Button>
         </div>
       </Card>
       <div className="overflow-hidden rounded-2xl border border-mint-200 bg-white">
@@ -112,6 +167,7 @@ export default function DefaultersPage() {
                   WhatsApp reminder
                 </a>
               ) : <p className="mt-3 text-sm text-ink-400">No valid WhatsApp number</p>}
+              {student ? <PortalLinkActions student={student} /> : null}
             </article>
           );
         }) : <EmptyState title="No matching balances" body="Every student on this filter has paid, or the roll is empty." />}

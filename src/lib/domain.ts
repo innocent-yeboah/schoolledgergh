@@ -157,7 +157,7 @@ export function validateVoidReason(reason: string): string {
 }
 
 export function normalizeStudent(student: StudentRecord): StudentRecord {
-  return { ...student, archivedAt: student.archivedAt ?? null };
+  return { ...student, archivedAt: student.archivedAt ?? null, portalPayRef: student.portalPayRef ?? "" };
 }
 
 export function normalizePayment(payment: PaymentRecord): PaymentRecord {
